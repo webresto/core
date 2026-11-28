@@ -159,6 +159,29 @@ describe("Notifications", function () {
       expect(sentCount()).to.equal(1);
     });
 
+    it("sends through every forced channel; one the user cannot be reached by costs no attempt", async function () {
+      // The messengers of the login (MAX, Telegram) are forced: a delivered one does not end the
+      // delivery, and one the user never logged in by fails without spending the attempt limit.
+      const unreachable = new TestChannel("channel-3", 3);
+      (unreachable as any).send = async () => {
+        throw new Error("no account");
+      };
+      for (const channel of [channel1, channel2, unreachable]) (channel as any).forceSend = true;
+      NotificationManager.registerChannel(unreachable);
+      try {
+        const notification = await NotificationDispatcher.send({ user, title: "Title 1", body: "Body 1", channelTypes: ["channel-1", "channel-3", "channel-2"] });
+
+        expect(channel1.sent).to.have.length(1);
+        expect(channel2.sent).to.have.length(1);
+        expect(notification.status).to.equal("sent");
+        expect(notification.channels.map((sent: any) => sent.type)).to.have.members(["channel-1", "channel-2"]);
+        expect(notification.deliveryAttempts).to.equal(0);
+      } finally {
+        for (const channel of [channel1, channel2]) (channel as any).forceSend = false;
+        NotificationManager.channels.splice(NotificationManager.channels.indexOf(unreachable), 1);
+      }
+    });
+
     describe("escalation", function () {
       const sentBy = (type: string) => ({ status: "sent", channels: [{ type, cost: 0, sentAt: Date.now() }], deliveryAttempts: 1 });
 
