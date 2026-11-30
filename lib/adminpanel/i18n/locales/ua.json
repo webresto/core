@@ -966,5 +966,22 @@
 	"Leave empty for always-on.": "Порожньо — діє завжди.",
 	"Unknown": "Невідомо",
 	"Previous month": "Попередній місяць",
-	"Next month": "Наступний місяць"
+	"Next month": "Наступний місяць",
+	"Customers": "Покупці",
+	"User Devices": "Пристрої користувачів",
+	"Working sales channels": "Робочі канали продажу",
+	"Cooking point": "Кухня",
+	"Website": "Сайт",
+	"Staff order-entry website": "Сайт прийому замовлень персоналом",
+	"Staff POS (mobile app)": "Каса персоналу (мобільний застосунок)",
+	"Telegram bot": "Бот у Telegram",
+	"VK mini app": "Міні-застосунок VK",
+	"MAX bot": "Бот у MAX",
+	"LINE Official Account": "Офіційний акаунт LINE",
+	"Zalo Official Account": "Офіційний акаунт Zalo",
+	"WhatsApp Business": "WhatsApp Business",
+	"Facebook page / Messenger": "Сторінка Facebook / Messenger",
+	"Mobile app": "Мобільний застосунок",
+	"Self-order kiosk": "Кіоск самообслуговування",
+	"QR table ordering": "Замовлення за столом за QR"
 }
