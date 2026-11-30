@@ -138,7 +138,8 @@ function ChannelEditor({ draft, setDraft, types, concepts, onSave, onCancel, sav
     }));
   };
 
-  const typeOptions = useMemo(() => types.map((ty) => ({ label: ty.title, value: ty.type })), [types]);
+  // the title of a type is a key of the dictionary (SalesChannelRegistry); the title of a channel is the restaurant's own
+  const typeOptions = useMemo(() => types.map((ty) => ({ label: t(ty.title), value: ty.type })), [types, t]);
   const conceptOptions = useMemo(() => concepts.map((c) => ({ label: c, value: c })), [concepts]);
 
   return (
@@ -374,7 +375,7 @@ function TypeCard({ typeDef, channelsOfType = 0, onCreate, canManage, canInstall
       <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
         <MaterialIcon name={typeDef.icon || 'storefront'} size={26} style={{ color: 'var(--muted-foreground)' }} />
         <div style={{ minWidth: 0 }}>
-          <div style={{ fontWeight: 700 }}>{typeDef.title}</div>
+          <div style={{ fontWeight: 700 }}>{t(typeDef.title)}</div>
           {state && <div style={styles.help}>{state}</div>}
         </div>
       </div>
@@ -440,7 +441,8 @@ function SalesChannelsManagerContent({ permissions = { canView: true, canManage:
     setDraft({
       ...EMPTY_DRAFT,
       type: typeDef.type,
-      title: typeDef.title,
+      // the name in the language of the admin; the key - of the English name, the same in any language
+      title: t(typeDef.title),
       key: slugifyClient(typeDef.title),
       providerModule: typeDef.providerModule || null,
       countries: recommendations.country || '',

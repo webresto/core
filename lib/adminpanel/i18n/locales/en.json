@@ -976,5 +976,22 @@
 	"Leave empty for always-on.": "Leave empty for always-on.",
 	"Unknown": "Unknown",
 	"Previous month": "Previous month",
-	"Next month": "Next month"
+	"Next month": "Next month",
+	"Customers": "Customers",
+	"User Devices": "User Devices",
+	"Working sales channels": "Working sales channels",
+	"Cooking point": "Cooking point",
+	"Website": "Website",
+	"Staff order-entry website": "Staff order-entry website",
+	"Staff POS (mobile app)": "Staff POS (mobile app)",
+	"Telegram bot": "Telegram bot",
+	"VK mini app": "VK mini app",
+	"MAX bot": "MAX bot",
+	"LINE Official Account": "LINE Official Account",
+	"Zalo Official Account": "Zalo Official Account",
+	"WhatsApp Business": "WhatsApp Business",
+	"Facebook page / Messenger": "Facebook page / Messenger",
+	"Mobile app": "Mobile app",
+	"Self-order kiosk": "Self-order kiosk",
+	"QR table ordering": "QR table ordering"
 }
