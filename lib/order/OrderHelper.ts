@@ -57,7 +57,8 @@ export class OrderHelper {
       minCookingTimeInMinutes: 0,
       cookingTimeDescription: null
     }
-    await emitter.emit('core:order-init-checkout', populatedOrder, initCheckout);
+    // 5 s, not the 1 s of an event: a listener may ask an external system when the order can be (the times of an RMS)
+    await emitter.emit('core:order-init-checkout', populatedOrder, initCheckout, 5000);
     initCheckout.nonce = populatedOrder.nonce as number
     initCheckout.bonusBannerHTMLChunk = await Settings.get("BONUS_BANNER_HTML_CHUNK") as string
     return initCheckout;

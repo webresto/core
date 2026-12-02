@@ -1149,10 +1149,11 @@ let Model = {
                     user = order.user;
                 }
                 const userBonusProgram = await UserBonusProgram.findOne({ user: user.id, bonusProgram: order.spendBonus.bonusProgramId });
-                // what the check counted, the amount the total went down by
+                // what the check counted, the amount the total went down by; the order - for a system that ties the spending to it
                 const transaction = {
                     isNegative: true,
-                    amount: order.bonusesTotal
+                    amount: order.bonusesTotal,
+                    customData: { orderId: String(order.id) }
                 };
                 await bonusProgramAdapter.writeTransaction(user, userBonusProgram, transaction);
                 // the copy of the balance follows at once, and the user goes out with it (sync never throws)
