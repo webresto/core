@@ -81,6 +81,10 @@ let Model = {
         }
         cb();
     },
+    afterDestroy(record, cb) {
+        emitter.emit("core:user-location-after-destroy", record);
+        cb();
+    },
     /**
      * Makes one of the user's locations the default and unsets the rest of theirs.
      *

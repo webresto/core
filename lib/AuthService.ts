@@ -1382,6 +1382,8 @@ export class AuthService {
         await User.checkRegisteredInBonusPrograms(user.id as string).catch((error) =>
           sails.log.error(`AuthService > the bonus programs of user [${user.id}] are not checked`, error)
         );
+        // not awaited: what a module does on a login (an external system) does not hold the login
+        void emitter.emit("core:user-after-login", user);
         // `ticket` is not written again here: the claim above already put it on the row.
         return await AuthAttempt.updateOne({ id: live.id }, {
           status: "done",
