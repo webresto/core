@@ -42,8 +42,12 @@ declare let Model: {
     /**
      * Keeps an address of the customer, once per line: the address of a placed
      * delivery, or one they add in their profile (`locationCreate`). A line the
-     * user already has is left as it is — with its name and whether it is the
-     * default. True when the address is new to them.
+     * user already has keeps its name and whether it is the default, and takes
+     * the flat of the address given — the apartment, the floor, the entrance and
+     * the doorphone, as they are in it — when it has any: the next order opens
+     * with the flat of the last one. One without them (a private house) leaves the
+     * saved ones. One address per house: a flat each is a question for later.
+     * True when the address is new to them.
      */
     remember(user: string, address: OrderAddress): Promise<boolean>;
 };

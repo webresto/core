@@ -55,13 +55,30 @@ describe("User locations", function () {
     expect((location as any).node ?? null).to.equal(null);
   });
 
-  it("does not keep the same line twice", async function () {
+  it("does not keep the same line twice; the line takes the flat of the last order, a private house leaves it", async function () {
     await place({ address: STREET_1_12 });
-    await place({ address: { ...STREET_1_12, apartment: "7" } });
+    await place({ address: { ...STREET_1_12, apartment: "7", floor: "2", entrance: "1", doorphone: "7K" } });
 
     const locations = await saved();
     expect(locations).to.have.length(1);
-    expect(locations[0].apartment).to.equal("5");
+    expect(locations[0]).to.include({ apartment: "7", floor: "2", entrance: "1", doorphone: "7K" });
+
+    // a private house: no flat in the order
+    await place({ address: { ...STREET_1_12, apartment: null } });
+    expect((await saved())[0]).to.include({ apartment: "7", floor: "2" });
+
+    // another flat of the same house: the details of its order, the ones it has not - none
+    await place({ address: { ...STREET_1_12, apartment: "9" } });
+    expect((await saved())[0]).to.include({ apartment: "9", floor: null, entrance: null, doorphone: null });
+  });
+
+  it("fills the flat of an address chosen on the map, saved without one, from its first order", async function () {
+    await UserLocation.remember(user1, { formatted: "Street 3, 1", home: "1", coordinate: { lat: 56.8, lon: 60.6 } } as any);
+    await place({ address: { node: null, formatted: "Street 3, 1", home: "1", apartment: "12", floor: "1", entrance: "1", doorphone: "965874" } });
+
+    const locations = await saved();
+    expect(locations).to.have.length(1);
+    expect(locations[0]).to.include({ apartment: "12", floor: "1", entrance: "1", doorphone: "965874" });
   });
 
   it("knows its own line when the saved address comes back as the order's", async function () {
