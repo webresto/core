@@ -208,6 +208,8 @@ let Model = {
                 throw `Ticket check failed`;
             }
         }
+        // before the identities go: a module finds the account in an external system by them
+        await emitter.emit("core:user-before-delete", await User.findOne({ id: userId }));
         // Soft delete, in the order the crash windows want: the flag first, so that from here on no
         // JWT verifies and every identity already reads as an orphan; then the sessions; then the
         // identities themselves — the keys go with the account, or "deleted" would be a state the

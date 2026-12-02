@@ -35,7 +35,7 @@ export class PromotionAdapter extends AbstractPromotionAdapter {
       for (const promotion of promotionByConcept) {
         debugCount++;
         try {
-          const state = await this.promotions[promotion.id].action(populatedOrder);
+          const state = { ...(await this.promotions[promotion.id].action(populatedOrder)), promotionId: promotion.id };
           promotionStates.push(ofCode.has(promotion.id) ? { ...state, byCode: true } : state);
           emitter.emit("promotion-process:debug", debugCount, populatedOrder, promotion, state);
         } catch (error) {

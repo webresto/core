@@ -23,6 +23,7 @@ import { OrderModifier } from "../interfaces/Modifier";
 import { PaymentDocumentRecord } from "../models/PaymentDocument";
 import { SettingsRecord } from "../models/Settings";
 import { UserRecord } from "../models/User";
+import { UserLocationRecord } from "../models/UserLocation";
 import { OrderDishRecord } from "../models/OrderDish";
 import { OrderRecord, PaymentBack, ServiceType } from "../models/Order";
 import { MaintenanceRecord } from "../models/Maintenance";
@@ -70,6 +71,12 @@ declare global {
     "core:order-check-delivery": [OrderRecord]
     [key: `settings:${string}`]: [SettingsRecord];
     "core:user-after-create": [UserRecord]
+    /** A customer has logged in (`AuthService.complete`): the account, its projections and its bonus programs are up to date. */
+    "core:user-after-login": [UserRecord]
+    /** An account is about to be deleted (`User.delete`): its identities are still there. */
+    "core:user-before-delete": [UserRecord]
+    /** A saved address of a customer was deleted. */
+    "core:user-location-after-destroy": [UserLocationRecord]
     "core:payment-document-before-create": [Payment]
     "core:order-after-dopaid": [OrderRecord]
     "core:order-after-dopaid-error": [OrderRecord, unknown]
@@ -222,11 +229,11 @@ export default class AwaitEmitter {
    * @param id - subscriber ID to remove
    */
   off<N extends keyof IAwaitEmitter>(name: N, id: string): AwaitEmitter {
+    // stored by the name `on` makes of it
     const _name = name.toLowerCase().replace(/[^a-z]/ig, '-');
-    const event = this.events.find((e) => e.name === name);
+    const event = this.events.find((e) => e.name === _name);
     if (event) {
       const index = event.subscribers.findIndex((subscriber) => subscriber.id === id);
-      console.log("index",index)
       if (index !== -1) {
         event.subscribers.splice(index, 1); // Remove the subscriber
       }

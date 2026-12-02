@@ -15,6 +15,9 @@ import { UserRecord } from "./User";
  */
 type LocationAddress = Omit<OrderAddress, "node"> & { formatted: string };
 
+/** The flat of an address: what the next order to the same line takes from the last one (`remember`). */
+const FLAT = ["apartment", "floor", "entrance", "doorphone"] as const;
+
 /** One attribute per field of `OrderAddress`, so the two shapes cannot drift apart. */
 const addressAttributes: Record<keyof LocationAddress, object> = {
   formatted: {
@@ -112,6 +115,11 @@ let Model = {
     cb();
   },
 
+  afterDestroy(record: UserLocationRecord, cb: (err?: string) => void) {
+    emitter.emit("core:user-location-after-destroy", record);
+    cb();
+  },
+
   /**
    * Makes one of the user's locations the default and unsets the rest of theirs.
    *
@@ -128,15 +136,27 @@ let Model = {
   /**
    * Keeps an address of the customer, once per line: the address of a placed
    * delivery, or one they add in their profile (`locationCreate`). A line the
-   * user already has is left as it is — with its name and whether it is the
-   * default. True when the address is new to them.
+   * user already has keeps its name and whether it is the default, and takes
+   * the flat of the address given — the apartment, the floor, the entrance and
+   * the doorphone, as they are in it — when it has any: the next order opens
+   * with the flat of the last one. One without them (a private house) leaves the
+   * saved ones. One address per house: a flat each is a question for later.
+   * True when the address is new to them.
    */
   async remember(user: string, address: OrderAddress): Promise<boolean> {
     if (!address.formatted) return false;
     const formatted = wholeLine(address.formatted, address.home);
-    if (await UserLocation.findOne!({ user, formatted })) return false;
-
     const given = address as Record<string, unknown>;
+    const known = await UserLocation.findOne!({ user, formatted });
+    if (known) {
+      const flat = Object.fromEntries(FLAT.map((key) => [key, given[key] ?? null]));
+      const saved = known as unknown as Record<string, unknown>;
+      if (FLAT.some((key) => flat[key] !== null) && FLAT.some((key) => (saved[key] ?? null) !== flat[key])) {
+        await UserLocation.update!({ id: known.id }, flat);
+      }
+      return false;
+    }
+
     const tail = Object.keys(addressAttributes)
       .filter((key) => given[key] !== undefined && given[key] !== null)
       .map((key) => [key, given[key]]);

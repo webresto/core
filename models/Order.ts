@@ -51,6 +51,8 @@ export interface PromotionState {
   state: object | object[];
   /** The entry of a promotion of the order's promo code; absent - of one that applies by itself. */
   byCode?: boolean;
+  /** The promotion that applied (`Promotion.id`); absent - an entry about the code, no promotion applied. */
+  promotionId?: string;
 }
 
 /**
@@ -1398,10 +1400,11 @@ let Model = {
 
         const userBonusProgram = await UserBonusProgram.findOne({ user: user.id, bonusProgram: order.spendBonus.bonusProgramId });
 
-        // what the check counted, the amount the total went down by
+        // what the check counted, the amount the total went down by; the order - for a system that ties the spending to it
         const transaction: BonusTransaction = {
           isNegative: true,
-          amount: order.bonusesTotal
+          amount: order.bonusesTotal,
+          customData: { orderId: String(order.id) }
         }
 
         await bonusProgramAdapter.writeTransaction(user, userBonusProgram, transaction)

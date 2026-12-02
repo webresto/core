@@ -20,6 +20,8 @@ export interface PromotionState {
     state: object | object[];
     /** The entry of a promotion of the order's promo code; absent - of one that applies by itself. */
     byCode?: boolean;
+    /** The promotion that applied (`Promotion.id`); absent - an entry about the code, no promotion applied. */
+    promotionId?: string;
 }
 /**
  * How the customer gets the food.

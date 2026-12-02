@@ -71,6 +71,11 @@ describe("Promotion codes", function () {
     expect(order).to.include({ promotionCodeString: "CODE1", promotionCode: "code-1", discountTotal: 1.45, basketTotal: 111.3, total: 109.85 });
   });
 
+  it("the entry of the promotion that applied names it", async function () {
+    const order = await apply(await basket(), "CODE1");
+    expect(entry(order, "configured-promotion")).to.include({ promotionId: "promotion-1", byCode: true });
+  });
+
   it("removed, it takes the discount with it", async function () {
     const id = await basket();
     await apply(id, "CODE1");
