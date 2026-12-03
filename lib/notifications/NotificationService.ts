@@ -17,7 +17,7 @@
 
 import { Phone } from "../../models/User";
 import { NotificationDispatcher, NotificationSendOptions } from "./NotificationDispatcher";
-import { NotificationEventRegistry } from "./NotificationEventRegistry";
+import { allowedByUser, NotificationEventRegistry } from "./NotificationEventRegistry";
 import { NotificationTypeRegistry, NotificationType } from "./NotificationTypeRegistry";
 import { NotificationTemplateRenderer } from "./NotificationTemplateRenderer";
 
@@ -133,6 +133,14 @@ export class NotificationService {
     }
 
     const groupTo = payload.groupTo || (userParam || priorityDevice ? "user" : "manager");
+
+    // The customer turned this event off in the profile (`User.notificationSettings`): nothing is made for them. A guest
+    // has no profile - for them it goes.
+    const recipientId = typeof userParam === "string" ? userParam : (userParam as any)?.id;
+    if (recipientId && NotificationEventRegistry.getEvent(key)?.setting && !allowedByUser(key, await User.findOne!({ id: recipientId }))) {
+      sails.log.verbose(`[NotificationService] Event "${key}" is switched off by user ${recipientId}`);
+      return results;
+    }
 
     for (const type of types) {
       try {
