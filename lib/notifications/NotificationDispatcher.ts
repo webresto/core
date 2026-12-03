@@ -19,22 +19,9 @@ const PROCESSING_STALE_MS = 10 * 60 * 1000;
 const DELIVERY_BATCH_LIMIT = 100;
 const ESCALATION_BATCH_LIMIT = 100;
 
+/** `data` and `context` of a notification (json, 20261204120000-notification-json-columns): an object, or none */
 function parseRecordObject(value: unknown): Record<string, any> | null {
-  if (!value) return null;
-  if (typeof value === "string") {
-    const trimmed = value.trim();
-    if (!trimmed || (trimmed[0] !== "{" && trimmed[0] !== "[")) return null;
-    try {
-      const parsed = JSON.parse(trimmed);
-      return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : null;
-    } catch (_error) {
-      return null;
-    }
-  }
-  if (typeof value === "object" && !Array.isArray(value)) {
-    return value as Record<string, any>;
-  }
-  return null;
+  return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, any>) : null;
 }
 
 function buildChannelData(notification: NotificationRecord): Record<string, any> | null {
