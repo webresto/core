@@ -57,6 +57,8 @@ async function publishUser(membership) {
         sails.log.error(`UserBonusProgram > publish user ${membership.user}`, error);
     }
 }
+/** "<user>:<program>" of the syncs `syncAll` has started and that have not ended: one at a time per membership */
+const backgroundSyncs = new Set();
 let Model = {
     beforeCreate(init, cb) {
         if (!init.id) {
@@ -103,7 +105,9 @@ let Model = {
     },
     /**
      * Syncs every active membership of the user synced longer than TIME_TO_SYNC_BONUSES_IN_MINUTES ago. Called on every
-     * request of a logged-in device and not awaited there: it never throws, a failure is only logged.
+     * request of a logged-in device and not awaited there: it never throws, a failure is only logged. A membership whose
+     * sync of this kind is still running is left: the time is written when the system answers, and a page that sends
+     * several requests at once would otherwise ask the system once per request.
      */
     async syncAll(user) {
         // a device bound to no one
@@ -125,8 +129,13 @@ let Model = {
                 if (diffInMinutes < timeToSyncBonusesInMinutes)
                     continue;
                 if (await BonusProgram.isAlive(userBonusProgram.bonusProgram)) {
+                    // one at a time: no await between the look and the mark, so two requests cannot both start it
+                    const key = `${user.id}:${userBonusProgram.bonusProgram}`;
+                    if (backgroundSyncs.has(key))
+                        continue;
+                    backgroundSyncs.add(key);
                     // Not await for parallel sync; sync never throws
-                    UserBonusProgram.sync(user.id, userBonusProgram.bonusProgram);
+                    void UserBonusProgram.sync(user.id, userBonusProgram.bonusProgram).finally(() => backgroundSyncs.delete(key));
                 }
             }
         }

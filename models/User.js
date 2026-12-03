@@ -152,6 +152,12 @@ let attributes = {
     * Any data storage for person
     */
     customData: "json",
+    /**
+     * The notifications the customer switched off in the profile, by the setting of an event (`setting` of a notification
+     * event: "order-status", "promo", "bonus"): `{ "order-status": false }`. A setting not named, or none at all, is on.
+     * Login codes and the security of the account have no setting: they always go.
+     */
+    notificationSettings: "json",
 };
 let Model = {
     async beforeCreate(userInit, cb) {

@@ -45,6 +45,18 @@ export interface RMSPlaceOutOfStockSnapshot {
  */
 export type RMSOrderCheck = { allowed: true } | { allowed: false; message: string };
 
+/** A receipt of an order the RMS keeps (`orderReceipts`): the fiscal receipt is behind `link` */
+export interface RMSReceipt {
+  id: string;
+  /** the kind of the receipt in the words of the RMS: a sale, a refund... */
+  type: string | null;
+  /** ISO 8601 */
+  time: string | null;
+  cash: number;
+  cashless: number;
+  link: string | null;
+}
+
 /** What `rms-sync:out-of-stocks-before-each-product-item` carries. */
 export interface RMSOutOfStockEventItem extends RMSOutOfStockItem {
   /** The point the value was applied to; absent for a snapshot without terminals. */
@@ -538,6 +550,14 @@ export default abstract class RMSAdapter {
    */
   public async resolveCookingPlaceRmsId(context: { coordinate: { lat: number; lon: number } | null }): Promise<string | null> {
     return null;
+  }
+
+  /**
+   * The receipts of a placed order, asked when the customer opens them (`orderReceipts` of the GraphQL) - not kept on
+   * the order: a receipt comes after the payment, sometimes later. Not abstract: an RMS that keeps no receipts has none.
+   */
+  public async orderReceipts(order: OrderRecord): Promise<RMSReceipt[]> {
+    return [];
   }
 
   /**

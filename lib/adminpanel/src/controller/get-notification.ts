@@ -63,13 +63,8 @@ export default async function GetNotificationController(req: any, res: any) {
       return res.status(404).json({ error: t("Notification not found") });
     }
 
-    const parseJsonArray = (value: any): any[] => {
-      if (Array.isArray(value)) return value;
-      if (typeof value === "string" && value.trim()) {
-        try { const parsed = JSON.parse(value); return Array.isArray(parsed) ? parsed : []; } catch {}
-      }
-      return [];
-    };
+    // channels, requestedChannels, logs of a notification (json): the list, or none
+    const parseJsonArray = (value: any): any[] => (Array.isArray(value) ? value : []);
 
     return res.json({
       notification: {

@@ -129,11 +129,20 @@ export interface TravelEstimate {
 }
 
 /** One zone as an external source describes it. Never a database row. */
+/**
+ * A term of a zone a source may state, when its configuration names it (`fields` of the KML source): from then on it is
+ * the source's, as its geometry is (`SOURCE_TERM_FIELDS` of the zone ownership). The rest of the terms stay the
+ * operator's.
+ */
+export type SourceTermField = "minOrderTotal" | "freeDeliveryFrom" | "deliveryCost" | "minDeliveryTime";
+
 export interface ImportedDeliveryZone {
   /** Stable identifier in the source. Required: without it nothing can be matched. */
   externalId: string;
   name: string;
   description?: string;
+  /** The terms the source states for this zone; `null` - the source states none (no minimum, say). */
+  terms?: Partial<Record<SourceTermField, number | null>>;
   /** Ring of `[lon, lat]` pairs. */
   polygon: number[][];
   sourceHash?: string;
@@ -170,4 +179,10 @@ export interface DeliveryZoneSnapshot {
    * because operators routinely write delivery terms into that field.
    */
   updateDescriptions?: boolean;
+  /**
+   * Whether a new zone arrives switched on. Off by default: a zone nobody has looked at is a polygon drawn elsewhere.
+   * On for a source that is the whole truth about the zones (a restaurant system that owns them), whose admin is not
+   * to be touched.
+   */
+  enableOnArrival?: boolean;
 }

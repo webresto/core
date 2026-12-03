@@ -48,12 +48,9 @@ function resolveRecipient(notification: any): { name: string; phone: string; sou
   return { name: "", phone: "", source: null };
 }
 
+/** `channels`, `requestedChannels`, `logs` of a notification (json): the list, or none */
 function parseJsonArray(value: any): any[] {
-  if (Array.isArray(value)) return value;
-  if (typeof value === "string" && value.trim()) {
-    try { const parsed = JSON.parse(value); return Array.isArray(parsed) ? parsed : []; } catch {}
-  }
-  return [];
+  return Array.isArray(value) ? value : [];
 }
 
 function parseStringList(value: any): string[] {

@@ -1,6 +1,6 @@
 import axios from "axios";
 import { parseStringPromise } from "xml2js";
-import { DeliveryZoneSnapshot, ImportedDeliveryZone } from "../../../interfaces/Delivery";
+import { DeliveryZoneSnapshot, ImportedDeliveryZone, SourceTermField } from "../../../interfaces/Delivery";
 
 /**
  * Where the default adapter's zone geometry comes from: a KML document, in
@@ -23,10 +23,18 @@ import { DeliveryZoneSnapshot, ImportedDeliveryZone } from "../../../interfaces/
  */
 export const KML_SOURCE_NAME = "kml";
 
+/**
+ * The terms of a zone a map may state, by `fields` of its configuration - a restaurant system that keeps its zones
+ * publishes, say, the least sum of each. A term named there is the map's, as the polygon is.
+ */
+export const SOURCE_TERM_FIELDS: readonly SourceTermField[] = ["minOrderTotal", "freeDeliveryFrom", "deliveryCost", "minDeliveryTime"];
+
 export interface KmlZone {
   externalId: string;
   name: string;
   description?: string;
+  /** The terms `fields` names, from the ExtendedData of the placemark; `null` - the placemark states none. */
+  terms?: Partial<Record<SourceTermField, number | null>>;
   /** Ring of `[lon, lat]` pairs, the order KML itself uses. */
   polygon: number[][];
   /**
@@ -74,6 +82,15 @@ export interface KmlSourceConfig {
   extendedDataField?: string;
   /** Lets the map own zone descriptions too. Off by default. */
   updateDescriptions?: boolean;
+  /**
+   * The name of the setting that holds the token of a map behind a key (`Authorization: Bearer`) - the setting, not the
+   * token: the configuration is shown in the admin, a secret setting is not.
+   */
+  tokenSetting?: string;
+  /** Terms the map states: the field of the zone -> the name of its `ExtendedData` (`{ "minOrderTotal": "minOrderAmount" }`). */
+  fields?: Partial<Record<SourceTermField, string>>;
+  /** New zones arrive switched on: the map is the whole truth about the zones and the admin is not to touch them. */
+  enableOnArrival?: boolean;
 }
 
 export class KmlSourceError extends Error {
@@ -180,6 +197,28 @@ function outerRingOf(placemark: any): number[][] | null {
   return parseCoordinates(raw);
 }
 
+/**
+ * The terms `fields` names, out of the ExtendedData of a placemark. A field that is not a term, or a value that is not
+ * a number, fails the whole map: half the zones priced by the map and half by nobody is how a least sum gets lost.
+ */
+function termsOf(placemark: any, name: string, fields: KmlSourceConfig["fields"]): KmlZone["terms"] | undefined {
+  if (!fields || !Object.keys(fields).length) return undefined;
+  const data = extendedData(placemark);
+  const terms: NonNullable<KmlZone["terms"]> = {};
+  for (const [field, key] of Object.entries(fields)) {
+    if (!SOURCE_TERM_FIELDS.includes(field as SourceTermField)) {
+      throw new KmlSourceError("DELIVERY_ZONE_FIELD_UNKNOWN", `"${field}" is not a term a map may state: ${SOURCE_TERM_FIELDS.join(", ")}`);
+    }
+    const raw = key ? data[key] : undefined;
+    const value = raw === undefined ? null : Number(raw);
+    if (value !== null && !Number.isFinite(value)) {
+      throw new KmlSourceError("DELIVERY_ZONE_TERM_INVALID", `Zone "${name || "(unnamed)"}" has ${key} "${raw}", not a number`);
+    }
+    terms[field as SourceTermField] = value;
+  }
+  return terms;
+}
+
 function externalIdOf(placemark: any, name: string, config: KmlSourceConfig): string | null {
   const field = config.extendedDataField ?? "externalId";
   const data = extendedData(placemark);
@@ -265,11 +304,13 @@ export async function parseKml(xml: string, config: KmlSourceConfig = {}): Promi
       }
       seen.add(externalId);
 
+      const terms = termsOf(placemark, name, config.fields);
       zones.push({
         externalId,
         name: name || externalId,
         description: firstValue(placemark?.description),
         polygon: ring,
+        ...(terms ? { terms } : {}),
         ...(layer ? { layer } : {}),
       });
     }
@@ -287,9 +328,10 @@ export async function parseKml(xml: string, config: KmlSourceConfig = {}): Promi
  *
  * Every failure throws before anything is returned, so the sync has nothing to
  * apply: a network error, an unreadable document or one zone without a stable
- * identifier all leave the existing zones untouched.
+ * identifier all leave the existing zones untouched. `token` - of a map behind a
+ * key (`tokenSetting`), read by the sync.
  */
-export async function fetchKmlZones(config: KmlSourceConfig = {}): Promise<DeliveryZoneSnapshot> {
+export async function fetchKmlZones(config: KmlSourceConfig = {}, token?: string): Promise<DeliveryZoneSnapshot> {
   if (!config.url) {
     throw new KmlSourceError(
       "DELIVERY_ZONE_SOURCE_URL_MISSING",
@@ -305,6 +347,7 @@ export async function fetchKmlZones(config: KmlSourceConfig = {}): Promise<Deliv
     const response = await axios.get(url, {
       timeout,
       responseType: "text",
+      ...(token ? { headers: { Authorization: `Bearer ${token}` } } : {}),
       // A My Maps export answers with a redirect chain; anything else is an
       // error worth failing on rather than parsing.
       validateStatus: (status) => status >= 200 && status < 300,
@@ -324,11 +367,13 @@ export async function fetchKmlZones(config: KmlSourceConfig = {}): Promise<Deliv
     source: KML_SOURCE_NAME,
     fetchedAt: new Date().toISOString(),
     updateDescriptions: config.updateDescriptions === true,
+    enableOnArrival: config.enableOnArrival === true,
     zones: zones.map((zone): ImportedDeliveryZone => ({
       externalId: zone.externalId,
       name: zone.name,
       description: zone.description,
       polygon: zone.polygon,
+      ...(zone.terms ? { terms: zone.terms } : {}),
       ...(zone.layer ? { layer: zone.layer } : {}),
     })),
   };

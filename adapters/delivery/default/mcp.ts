@@ -120,7 +120,7 @@ async function updateZone(id: string, values: Partial<DeliveryZoneRecord>, owner
   if (!existing) throw new Error(`Zone ${id} not found`);
 
   if (zoneIsLocked(existing, ownership)) {
-    const rejected = changedSourceOwnedFields(existing, values);
+    const rejected = changedSourceOwnedFields(existing, values, ownership.sourceTermsFor(existing.city as any));
     if (rejected.length) {
       throw new Error(
         `Zone "${existing.name}" is owned by the "${existing.source}" synchronisation, so ${rejected.join(", ")} ` +
@@ -266,7 +266,8 @@ export function registerDeliveryZoneTools(): void {
     group: "delivery-zones",
     description:
       "Runs the zone synchronisation from the map links of DELIVERY_ZONE_SYNC_CONFIG now, instead of waiting for the schedule. " +
-      "dryRun reports the difference and writes nothing. New zones arrive switched off; the operator's fields are never overwritten.",
+      "dryRun reports the difference and writes nothing. New zones arrive switched off unless the source is the whole truth (enableOnArrival); " +
+      "the operator's fields are never overwritten, the terms the source states (fields) are the source's.",
     mode: "protected",
     schema: {
       type: "object",

@@ -61,4 +61,27 @@ describe("KML zones", function () {
     expect(toKmlUrl("https://maps.example/zones.kml")).to.equal("https://maps.example/zones.kml");
     expect(() => toKmlUrl("")).to.throw(/not configured/);
   });
+
+  it("takes the terms `fields` names from ExtendedData - a restaurant system's map: zoneId, placeId, minOrderAmount", async function () {
+    const data = (values: Record<string, string>) =>
+      `<ExtendedData>${Object.entries(values).map(([name, value]) => `<Data name="${name}"><value>${value}</value></Data>`).join("")}</ExtendedData>`;
+    const erp = kml(
+      `<Placemark><name>Zone 1</name>${data({ zoneId: "1", placeId: "4", minOrderAmount: "600" })}${polygon()}</Placemark>` +
+        `<Placemark><name>Zone 2</name>${data({ zoneId: "2", placeId: "3" })}${polygon()}</Placemark>`,
+    );
+    const config = { externalIdSource: "extended-data" as const, extendedDataField: "zoneId", fields: { minOrderTotal: "minOrderAmount" } };
+    const zones = await parseKml(erp, config);
+    expect(zones.map((zone) => [zone.externalId, zone.terms])).to.deep.equal([
+      ["1", { minOrderTotal: 600 }],
+      // not stated - none, not left as it was
+      ["2", { minOrderTotal: null }],
+    ]);
+    // without `fields` no terms at all: the operator's, as always
+    expect((await parseKml(erp, { ...config, fields: undefined }))[0].terms).to.equal(undefined);
+    // a field that is not a term, or a value that is not a number, fails the whole map
+    expect(await failure(erp, { ...config, fields: { enable: "minOrderAmount" } })).to.equal("DELIVERY_ZONE_FIELD_UNKNOWN");
+    expect(await failure(erp, { ...config, fields: { minOrderTotal: "placeId", deliveryCost: "zoneId" } })).to.equal(null);
+    const word = kml(`<Placemark><name>Zone 1</name>${data({ zoneId: "1", minOrderAmount: "six hundred" })}${polygon()}</Placemark>`);
+    expect(await failure(word, config)).to.equal("DELIVERY_ZONE_TERM_INVALID");
+  });
 });

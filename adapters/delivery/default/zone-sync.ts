@@ -149,21 +149,31 @@ export class DeliveryZoneSyncService {
    * to render at all. The run itself still reports the error loudly.
    */
   public static async configuredSourceUrls(): Promise<Map<string | null, string>> {
-    const urls = new Map<string | null, string>();
+    return new Map([...(await this.configuredSources())].map(([city, source]) => [city, source.url]));
+  }
+
+  /**
+   * The source of each city as ownership reads it: its link and the terms it states (the keys of `fields`), which are
+   * the source's then, as the geometry. Malformed - none, for the same reason as `configuredSourceUrls`.
+   */
+  public static async configuredSources(): Promise<Map<string | null, { url: string; terms: string[] }>> {
+    const sources = new Map<string | null, { url: string; terms: string[] }>();
 
     let targets: SyncTarget[];
     try {
       targets = syncTargets(((await Settings.get("DELIVERY_ZONE_SYNC_CONFIG")) ?? {}) as Record<string, any>);
     } catch {
-      return urls;
+      return sources;
     }
 
     for (const target of targets) {
       const url = target.config?.url;
-      if (typeof url === "string" && url.trim()) urls.set(target.city, url.trim());
+      const fields = target.config?.fields;
+      const terms = fields && typeof fields === "object" ? Object.keys(fields) : [];
+      if (typeof url === "string" && url.trim()) sources.set(target.city, { url: url.trim(), terms });
     }
 
-    return urls;
+    return sources;
   }
 
 
@@ -303,7 +313,13 @@ export class DeliveryZoneSyncService {
     const runLabel = runLabelOf(sourceName, target.city);
 
     try {
-      const snapshot = await fetchKmlZones(target.config);
+      // a map behind a key: its token is a setting, named in the configuration
+      const tokenSetting = target.config.tokenSetting;
+      const token = tokenSetting ? await Settings.get(tokenSetting) : undefined;
+      if (tokenSetting && (typeof token !== "string" || !token)) {
+        throw new Error(`The token setting "${tokenSetting}" of the zone source is not set`);
+      }
+      const snapshot = await fetchKmlZones(target.config, token as string | undefined);
 
       if (!snapshot?.source) {
         throw new Error("Zone snapshot does not name its source");

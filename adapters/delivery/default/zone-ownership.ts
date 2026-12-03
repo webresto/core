@@ -72,21 +72,25 @@ export interface ZoneOwnership {
   activeSourceFor(city: string | null | undefined): string | null;
   /** Where to go and edit that geometry instead. */
   sourceUrlFor(city: string | null | undefined): string | null;
+  /** The terms the source of this city states (`fields` of its configuration): the source's too, as the geometry. */
+  sourceTermsFor(city: string | { id?: string } | null | undefined): readonly string[];
 }
 
 /** Read once per request: the configuration comes from the database. */
 export async function getZoneOwnership(): Promise<ZoneOwnership> {
-  const urls = await DeliveryZoneSyncService.configuredSourceUrls();
+  const sources = await DeliveryZoneSyncService.configuredSources();
 
   // A single-city installation writes the configuration flat and its zones carry
   // no city, so the flat entry answers for them under the same empty key.
-  const urlFor = (city: string | null | undefined): string | null =>
-    urls.get(typeof city === "string" && city ? city : null) ?? null;
+  const sourceOf = (city: string | { id?: string } | null | undefined) =>
+    sources.get(typeof city === "string" ? city || null : city?.id || null) ?? null;
+  const urlFor = (city: string | null | undefined): string | null => sourceOf(city)?.url ?? null;
 
   return {
-    sourceUrls: Object.fromEntries([...urls].map(([city, url]) => [city ?? "", url])),
+    sourceUrls: Object.fromEntries([...sources].map(([city, source]) => [city ?? "", source.url])),
     activeSourceFor: (city) => (urlFor(city) ? KML_SOURCE_NAME : null),
     sourceUrlFor: urlFor,
+    sourceTermsFor: (city) => sourceOf(city)?.terms ?? [],
   };
 }
 
@@ -112,11 +116,11 @@ export function zoneSourceIsInactive(zone: Partial<DeliveryZoneRecord>, ownershi
   return Boolean(zone.source) && !zoneIsLocked(zone, ownership);
 }
 
-/** Drops everything a source owns, leaving the operator's own fields. */
-export function pickOperatorFields(values: Partial<DeliveryZoneRecord>): Partial<DeliveryZoneRecord> {
+/** Drops everything a source owns - its fields and the terms it states (`sourceTermsFor`), leaving the operator's own. */
+export function pickOperatorFields(values: Partial<DeliveryZoneRecord>, terms: readonly string[] = []): Partial<DeliveryZoneRecord> {
   const operatorValues: Partial<DeliveryZoneRecord> = {};
   for (const field of OPERATOR_OWNED_FIELDS) {
-    if (field in values) (operatorValues as any)[field] = (values as any)[field];
+    if (field in values && !terms.includes(field)) (operatorValues as any)[field] = (values as any)[field];
   }
   return operatorValues;
 }
@@ -135,8 +139,9 @@ function emptyToNull(polygon: unknown): string | null {
 export function changedSourceOwnedFields(
   existing: Partial<DeliveryZoneRecord>,
   values: Partial<DeliveryZoneRecord>,
+  terms: readonly string[] = [],
 ): string[] {
-  return SOURCE_OWNED_FIELDS.filter((field) => {
+  return [...SOURCE_OWNED_FIELDS, ...terms].filter((field) => {
     if (!(field in values)) return false;
     const before = (existing as any)[field] ?? null;
     const after = (values as any)[field] ?? null;

@@ -3,6 +3,7 @@ import { UserDeviceRecord } from "../../models/UserDevice";
 import { UserRecord } from "../../models/User";
 import { NotificationManager } from "./NotificationManager";
 import { NotificationTypeRegistry } from "./NotificationTypeRegistry";
+import { allowedByUser } from "./NotificationEventRegistry";
 import { ObservablePromise } from "../ObservablePromise";
 
 // Alias to avoid conflict with the browser-global Notification type
@@ -19,22 +20,9 @@ const PROCESSING_STALE_MS = 10 * 60 * 1000;
 const DELIVERY_BATCH_LIMIT = 100;
 const ESCALATION_BATCH_LIMIT = 100;
 
+/** `data` and `context` of a notification (json, 20261204120000-notification-json-columns): an object, or none */
 function parseRecordObject(value: unknown): Record<string, any> | null {
-  if (!value) return null;
-  if (typeof value === "string") {
-    const trimmed = value.trim();
-    if (!trimmed || (trimmed[0] !== "{" && trimmed[0] !== "[")) return null;
-    try {
-      const parsed = JSON.parse(trimmed);
-      return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : null;
-    } catch (_error) {
-      return null;
-    }
-  }
-  if (typeof value === "object" && !Array.isArray(value)) {
-    return value as Record<string, any>;
-  }
-  return null;
+  return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, any>) : null;
 }
 
 function buildChannelData(notification: NotificationRecord): Record<string, any> | null {
@@ -355,6 +343,13 @@ export class NotificationDispatcher {
       } else {
         unresolvedUser = true;
       }
+    }
+
+    // A delayed one (sendDelaySec), a recovery or a retry: the customer may have switched the event off since it was made
+    if (notification.eventKey && notification.user && typeof notification.user === "object" && !allowedByUser(notification.eventKey, notification.user as any)) {
+      await Notification.updateOne({ id: notification.id }).set({ status: "cancelled" });
+      await Notification.log({ id: notification.id! }, "info", "delivery", "Delivery cancelled: the customer switched this notification off in the profile");
+      return;
     }
 
     let attempts = Number(notification.deliveryAttempts) || 0;

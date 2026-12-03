@@ -113,6 +113,24 @@ export interface NotificationEventDefinition {
    * an event without a schema is simply not path-validated (today's behaviour).
    */
   contextSchema?: ContextSchema;
+  /**
+   * The switch of the customer's profile that turns this event off for them (`User.notificationSettings`). None - the
+   * customer cannot turn it off: a login code, the security of the account.
+   */
+  setting?: NotificationSetting;
+}
+
+/**
+ * The switches of the customer's profile: the notifications of an order's state, of promotions and offers, of bonuses -
+ * the three a restaurant system lets its customers turn off.
+ */
+export const NOTIFICATION_SETTINGS = ["order-status", "promo", "bonus"] as const;
+export type NotificationSetting = (typeof NOTIFICATION_SETTINGS)[number];
+
+/** Whether the customer lets an event reach them: an event without a setting always does; a setting not named is on */
+export function allowedByUser(eventKey: string, user: { notificationSettings?: Record<string, boolean> | null } | null | undefined): boolean {
+  const setting = NotificationEventRegistry.getEvent(eventKey)?.setting;
+  return !setting || user?.notificationSettings?.[setting] !== false;
 }
 
 const NOTIFICATION_EVENTS_GLOBAL_KEY = "__restoappNotificationEvents";
@@ -163,6 +181,7 @@ export class NotificationEventRegistry {
       sourceModule: definition.sourceModule ? String(definition.sourceModule) : undefined,
       contextKeys,
       contextSchema,
+      setting: definition.setting && NOTIFICATION_SETTINGS.includes(definition.setting) ? definition.setting : undefined,
     };
 
     NotificationEventRegistry.registry.set(key, entry);
@@ -210,6 +229,7 @@ export class NotificationEventRegistry {
       name: "Order accepted",
       description: "Fires when an order is accepted/created for processing.",
       sourceModule: "core",
+      setting: "order-status",
       contextSchema: { order: CORE_ORDER_SCHEMA, user: CORE_USER_SCHEMA, customer: CORE_CUSTOMER_SCHEMA },
     });
     NotificationEventRegistry.registerEvent({
@@ -217,6 +237,7 @@ export class NotificationEventRegistry {
       name: "Order on the way",
       description: "Fires when an order is dispatched and on the way to the customer.",
       sourceModule: "core",
+      setting: "order-status",
       contextSchema: { order: CORE_ORDER_SCHEMA, user: CORE_USER_SCHEMA, customer: CORE_CUSTOMER_SCHEMA },
     });
     NotificationEventRegistry.registerEvent({
@@ -224,6 +245,7 @@ export class NotificationEventRegistry {
       name: "User birthday",
       description: "Fires on the user's birthday.",
       sourceModule: "core",
+      setting: "promo",
       contextSchema: { user: CORE_USER_SCHEMA },
     });
     NotificationEventRegistry.registerEvent({

@@ -32,7 +32,9 @@ declare let Model: {
     delete(user: UserRecord | string, adapterOrId: string): Promise<void>;
     /**
      * Syncs every active membership of the user synced longer than TIME_TO_SYNC_BONUSES_IN_MINUTES ago. Called on every
-     * request of a logged-in device and not awaited there: it never throws, a failure is only logged.
+     * request of a logged-in device and not awaited there: it never throws, a failure is only logged. A membership whose
+     * sync of this kind is still running is left: the time is written when the system answers, and a page that sends
+     * several requests at once would otherwise ask the system once per request.
      */
     syncAll(user: UserRecord | string): Promise<void>;
     sync(user: UserRecord | string, bonusProgram: BonusProgramRecord | string): Promise<void>;

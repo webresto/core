@@ -7,8 +7,8 @@ import { thrown } from "../../support/storefront";
 /**
  * A customer's saved addresses: written as a delivery is placed (a guest's —
  * when it is delivered and the guest is matched to an account by phone) and by
- * `remember` itself (the profile adds one) — one per line, without the catalog
- * node. A saved address comes back as the next order's address and passes
+ * `remember` itself (the profile adds one) — one per line and flat, without the
+ * catalog node. A saved address comes back as the next order's address and passes
  * checkout's address check as it is. One of them is the customer's default.
  */
 describe("User locations", function () {
@@ -55,21 +55,24 @@ describe("User locations", function () {
     expect((location as any).node ?? null).to.equal(null);
   });
 
-  it("does not keep the same line twice; the line takes the flat of the last order, a private house leaves it", async function () {
+  it("keeps a flat as an address of its own; the same flat takes the details of its last order, no flat leaves them", async function () {
     await place({ address: STREET_1_12 });
     await place({ address: { ...STREET_1_12, apartment: "7", floor: "2", entrance: "1", doorphone: "7K" } });
 
-    const locations = await saved();
-    expect(locations).to.have.length(1);
-    expect(locations[0]).to.include({ apartment: "7", floor: "2", entrance: "1", doorphone: "7K" });
+    // two flats of one house - two addresses
+    let locations = await saved();
+    expect(locations.map((location) => location.apartment)).to.deep.equal(["5", "7"]);
+    expect(locations[1]).to.include({ formatted: "Street 1, 12", floor: "2", entrance: "1", doorphone: "7K" });
 
-    // a private house: no flat in the order
+    // the same flat again: its details are the ones of the last order, the ones it has not - none
+    await place({ address: { ...STREET_1_12, apartment: "7", floor: "3" } });
+    locations = await saved();
+    expect(locations).to.have.length(2);
+    expect(locations[1]).to.include({ apartment: "7", floor: "3", entrance: null, doorphone: null });
+
+    // a private house: no flat in the order - the saved ones stay
     await place({ address: { ...STREET_1_12, apartment: null } });
-    expect((await saved())[0]).to.include({ apartment: "7", floor: "2" });
-
-    // another flat of the same house: the details of its order, the ones it has not - none
-    await place({ address: { ...STREET_1_12, apartment: "9" } });
-    expect((await saved())[0]).to.include({ apartment: "9", floor: null, entrance: null, doorphone: null });
+    expect((await saved()).map((location) => location.apartment)).to.deep.equal(["5", "7"]);
   });
 
   it("fills the flat of an address chosen on the map, saved without one, from its first order", async function () {
@@ -131,7 +134,9 @@ describe("User locations", function () {
 
   it("tells whether an address is new to the customer", async function () {
     expect(await UserLocation.remember(user1, STREET_1_12)).to.equal(true);
-    expect(await UserLocation.remember(user1, { ...STREET_1_12, apartment: "7" })).to.equal(false);
+    expect(await UserLocation.remember(user1, { ...STREET_1_12, floor: "4" })).to.equal(false);
+    // another flat of the house is another address
+    expect(await UserLocation.remember(user1, { ...STREET_1_12, apartment: "7" })).to.equal(true);
     expect(await UserLocation.remember(user2, STREET_1_12)).to.equal(true);
   });
 

@@ -1,5 +1,7 @@
 import { expect } from "chai";
 import { NotificationDispatcher } from "../../../../lib/notifications/NotificationDispatcher";
+import { allowedByUser } from "../../../../lib/notifications/NotificationEventRegistry";
+import { NotificationService } from "../../../../lib/notifications/NotificationService";
 import { NotificationTypeRegistry } from "../../../../lib/notifications/NotificationTypeRegistry";
 import { Channel, NotificationManager } from "../../../../lib/notifications/NotificationManager";
 import { resetDatabase } from "../../support/reset";
@@ -96,6 +98,44 @@ describe("Notifications", function () {
     });
   });
 
+  describe("the switches of the profile", function () {
+    afterEach(async function () {
+      await User.updateOne!({ id: user }).set({ notificationSettings: null });
+    });
+
+    it("make nothing of an event the customer switched off, and send it again once switched on", async function () {
+      await NotificationTypeRegistry.load();
+      const emitted = async () => {
+        await NotificationService.emit("order_on_the_way", { recipient: { userId: user }, context: { order: { id: "order-1", shortId: "SHORT1" } } } as any);
+        return notifications().count({ user, eventKey: "order_on_the_way" });
+      };
+
+      await User.updateOne!({ id: user }).set({ notificationSettings: { "order-status": false } });
+      expect(await emitted()).to.equal(0);
+      // another switch off - this one still goes
+      await User.updateOne!({ id: user }).set({ notificationSettings: { promo: false } });
+      expect(await emitted()).to.equal(1);
+    });
+
+    it("cancel a delayed one the customer switched off after it was made", async function () {
+      const pending = await record({ status: "pending", eventKey: "order_on_the_way", requestedChannels: ["channel-1"] });
+      await User.updateOne!({ id: user }).set({ notificationSettings: { "order-status": false } });
+
+      await NotificationDispatcher._deliver(pending);
+
+      expect(sentCount()).to.equal(0);
+      expect((await reread(pending.id)).status).to.equal("cancelled");
+    });
+
+    it("never stop a login code or the security of the account: those events have no switch", function () {
+      const all = { notificationSettings: { "order-status": false, promo: false, bonus: false } };
+      expect(allowedByUser("user_otp_requested", all)).to.equal(true);
+      expect(allowedByUser("user_primary_phone_changed", all)).to.equal(true);
+      expect(allowedByUser("user_birthday", all)).to.equal(false);
+      expect(allowedByUser("order_accepted", { notificationSettings: null })).to.equal(true);
+    });
+  });
+
   describe("the dispatcher", function () {
     it("sends once per idempotency key and type", async function () {
       const message = { user, title: "Title 1", body: "Body 1", notificationTypeKey: "type_1", idempotencyKey: "key-1" };
@@ -119,32 +159,18 @@ describe("Notifications", function () {
       expect(updated.channels.map((sent: any) => sent.type)).to.deep.equal(["channel-2"]);
     });
 
-    it("keeps the data it sends and stores, even from a datastore that gives JSON back as text", async function () {
-      // PostgreSQL json-over-text columns come back as strings; this one does too.
-      const model = notifications();
-      const create = model.create.bind(model);
-      model.create = (values: any) => ({
-        fetch: async () => {
-          const created = await create(values).fetch();
-          for (const key of ["data", "context"]) if (created[key] && typeof created[key] === "object") created[key] = JSON.stringify(created[key]);
-          return created;
-        },
+    it("keeps the data it sends and stores", async function () {
+      // data and context are json on every datastore (20261204120000-notification-json-columns)
+      const context = { user: { phone: "15550000001" }, otp: { code: "123456" } };
+      const notification = await NotificationDispatcher.send({
+        title: "Title 1", body: "Body 1", groupTo: "user", channelTypes: ["channel-1"],
+        data: { eventKey: "user_otp_requested", recipient: {}, context }, context,
       });
-      try {
-        const context = { user: { phone: "15550000001" }, otp: { code: "123456" } };
-        const notification = await NotificationDispatcher.send({
-          title: "Title 1", body: "Body 1", groupTo: "user", channelTypes: ["channel-1"],
-          data: { eventKey: "user_otp_requested", recipient: {}, context }, context,
-        });
 
-        expect(channel1.sent[0].data.context.user.phone).to.equal("15550000001");
-        const persisted = await reread(notification.id);
-        const data = typeof persisted.data === "string" ? JSON.parse(persisted.data) : persisted.data;
-        expect(data.context.user.phone).to.equal("15550000001");
-        expect(data.notificationId).to.equal(notification.id);
-      } finally {
-        model.create = create;
-      }
+      expect(channel1.sent[0].data.context.user.phone).to.equal("15550000001");
+      const persisted = await reread(notification.id);
+      expect(persisted.data.context.user.phone).to.equal("15550000001");
+      expect(persisted.data.notificationId).to.equal(notification.id);
     });
 
     it("sends a record once when two workers pick it up at the same time", async function () {
