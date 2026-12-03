@@ -194,6 +194,28 @@ describe("Bonuses", function () {
       expect((await membership(user.id)).balance).to.equal(800);
     });
 
+    it("syncAll asks the system once while its sync runs: a page sends several requests at once", async function () {
+      await UserBonusProgram.update!({ user: user.id, bonusProgram }, { syncedToTime: "0" }).fetch();
+      const getBalance = system.getBalance;
+      let asked = 0;
+      // a slow system, as a restaurant's answering in seconds: the time of the sync is written only after its answer
+      system.getBalance = async (...args) => {
+        asked++;
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        return getBalance.apply(system, args);
+      };
+      try {
+        await Promise.all([UserBonusProgram.syncAll(user.id), UserBonusProgram.syncAll(user.id), UserBonusProgram.syncAll(user.id)]);
+        await new Promise((resolve) => setTimeout(resolve, 250));
+        expect(asked).to.equal(1);
+        // a sync asked for itself (after a spending) is not one of these: it asks again
+        await UserBonusProgram.sync(user, bonusProgram);
+        expect(asked).to.equal(2);
+      } finally {
+        system.getBalance = getBalance;
+      }
+    });
+
     it("syncAll passes a program switched off by, without throwing", async function () {
       await UserBonusProgram.update!({ user: user.id, bonusProgram }, { syncedToTime: "0" }).fetch();
       system.balances.set(user.id, 600);
