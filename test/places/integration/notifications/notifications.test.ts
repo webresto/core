@@ -159,32 +159,18 @@ describe("Notifications", function () {
       expect(updated.channels.map((sent: any) => sent.type)).to.deep.equal(["channel-2"]);
     });
 
-    it("keeps the data it sends and stores, even from a datastore that gives JSON back as text", async function () {
-      // PostgreSQL json-over-text columns come back as strings; this one does too.
-      const model = notifications();
-      const create = model.create.bind(model);
-      model.create = (values: any) => ({
-        fetch: async () => {
-          const created = await create(values).fetch();
-          for (const key of ["data", "context"]) if (created[key] && typeof created[key] === "object") created[key] = JSON.stringify(created[key]);
-          return created;
-        },
+    it("keeps the data it sends and stores", async function () {
+      // data and context are json on every datastore (20261204120000-notification-json-columns)
+      const context = { user: { phone: "15550000001" }, otp: { code: "123456" } };
+      const notification = await NotificationDispatcher.send({
+        title: "Title 1", body: "Body 1", groupTo: "user", channelTypes: ["channel-1"],
+        data: { eventKey: "user_otp_requested", recipient: {}, context }, context,
       });
-      try {
-        const context = { user: { phone: "15550000001" }, otp: { code: "123456" } };
-        const notification = await NotificationDispatcher.send({
-          title: "Title 1", body: "Body 1", groupTo: "user", channelTypes: ["channel-1"],
-          data: { eventKey: "user_otp_requested", recipient: {}, context }, context,
-        });
 
-        expect(channel1.sent[0].data.context.user.phone).to.equal("15550000001");
-        const persisted = await reread(notification.id);
-        const data = typeof persisted.data === "string" ? JSON.parse(persisted.data) : persisted.data;
-        expect(data.context.user.phone).to.equal("15550000001");
-        expect(data.notificationId).to.equal(notification.id);
-      } finally {
-        model.create = create;
-      }
+      expect(channel1.sent[0].data.context.user.phone).to.equal("15550000001");
+      const persisted = await reread(notification.id);
+      expect(persisted.data.context.user.phone).to.equal("15550000001");
+      expect(persisted.data.notificationId).to.equal(notification.id);
     });
 
     it("sends a record once when two workers pick it up at the same time", async function () {
