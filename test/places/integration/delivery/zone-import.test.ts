@@ -121,6 +121,28 @@ describe("Delivery zone import", function () {
     expect((await row("layer-1")).enable).to.equal(true);
   });
 
+  it("creates zones switched on when the source is the whole truth about them", async function () {
+    await apply([{ externalId: "external-1", name: "Zone 1", polygon: RING }], { enableOnArrival: true });
+
+    expect((await row("external-1")).enable).to.equal(true);
+  });
+
+  it("writes the terms the source states on every run, over the terms of new rows; the rest stay the operator's", async function () {
+    // a restaurant system's map: the least sum of each zone is its own
+    await apply([{ externalId: "external-1", name: "Zone 1", polygon: RING, terms: { minOrderTotal: 600 } }]);
+    expect(await row("external-1")).to.include({ minOrderTotal: 600, minDeliveryTime: 60, deliveryCost: 250 });
+
+    const id = (await row("external-1")).id;
+    await DeliveryZone.updateOne!({ id }, { minDeliveryTime: 45, id });
+    const changed = await apply([{ externalId: "external-1", name: "Zone 1", polygon: RING, terms: { minOrderTotal: 999 } }]);
+    expect(changed.entries[0]).to.include({ action: "update" });
+    expect(changed.entries[0].changes).to.deep.equal(["minOrderTotal"]);
+    expect(await row("external-1")).to.include({ minOrderTotal: 999, minDeliveryTime: 45 });
+
+    // the same terms again - nothing to write
+    expect((await apply([{ externalId: "external-1", name: "Zone 1", polygon: RING, terms: { minOrderTotal: 999 } }])).stats).to.include({ unchanged: 1 });
+  });
+
   it("does not create a row that would price itself when the import was given no terms", async function () {
     const result = await DeliveryZoneImportService.apply(snapshot([{ externalId: "external-1", name: "Zone 1", polygon: RING }]));
 

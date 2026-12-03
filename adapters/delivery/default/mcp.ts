@@ -120,7 +120,7 @@ async function updateZone(id: string, values: Partial<DeliveryZoneRecord>, owner
   if (!existing) throw new Error(`Zone ${id} not found`);
 
   if (zoneIsLocked(existing, ownership)) {
-    const rejected = changedSourceOwnedFields(existing, values);
+    const rejected = changedSourceOwnedFields(existing, values, ownership.sourceTermsFor(existing.city as any));
     if (rejected.length) {
       throw new Error(
         `Zone "${existing.name}" is owned by the "${existing.source}" synchronisation, so ${rejected.join(", ")} ` +

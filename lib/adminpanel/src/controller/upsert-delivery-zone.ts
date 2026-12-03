@@ -29,9 +29,11 @@ export default async function UpsertDeliveryZoneController(req: any, res: any) {
 
       const ownership = await getZoneOwnership();
       const locked = zoneIsLocked(existing, ownership);
+      // the terms the source states are its own too (`fields` of the source of the city)
+      const terms = locked ? ownership.sourceTermsFor(existing.city as any) : [];
 
       if (locked) {
-        const rejected = changedSourceOwnedFields(existing, values);
+        const rejected = changedSourceOwnedFields(existing, values, terms);
         if (rejected.length) {
           return res.status(409).json({
             error:
@@ -44,7 +46,7 @@ export default async function UpsertDeliveryZoneController(req: any, res: any) {
 
       // The id rides along for the model: whether the terms are required
       // depends on the row, and the update hook sees only these values.
-      const updated = await DeliveryZone.updateOne({ id }, { ...(locked ? pickOperatorFields(values) : values), id });
+      const updated = await DeliveryZone.updateOne({ id }, { ...(locked ? pickOperatorFields(values, terms) : values), id });
       return res.json({ zone: toZoneView(updated, ownership) });
     }
 

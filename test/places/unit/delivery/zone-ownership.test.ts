@@ -39,12 +39,13 @@ describe("Delivery zone ownership", function () {
   } as any;
 
   /** Ownership as the page reads it: which cities have a map link. */
-  function ownershipOf(urls: Record<string, string>): ZoneOwnership {
+  function ownershipOf(urls: Record<string, string>, terms: string[] = []): ZoneOwnership {
     const urlFor = (city: string | null | undefined) => urls[city || ""] ?? null;
     return {
       sourceUrls: urls,
       activeSourceFor: (city) => (urlFor(city) ? "kml" : null),
       sourceUrlFor: urlFor,
+      sourceTermsFor: (city) => (urlFor(typeof city === "string" ? city : (city?.id ?? null)) ? terms : []),
     };
   }
 
@@ -107,6 +108,16 @@ describe("Delivery zone ownership", function () {
       expect(changedSourceOwnedFields(synced, { ...synced, polygon: otherRing })).to.deep.equal(["polygon"]);
       expect(changedSourceOwnedFields(synced, { ...synced, name: "Zone 2", externalId: "external-9" }))
         .to.deep.equal(["name", "externalId"]);
+    });
+
+    it("counts the terms the source states as its own: the least sum of a restaurant system's map", function () {
+      const terms = ownershipOf({ "": "https://erp.example/zones.kml" }, ["minOrderTotal"]).sourceTermsFor(null);
+      expect(terms).to.deep.equal(["minOrderTotal"]);
+      expect(changedSourceOwnedFields({ ...synced, minOrderTotal: 600 }, { ...synced, minOrderTotal: 500 }, terms)).to.deep.equal(["minOrderTotal"]);
+      expect(changedSourceOwnedFields({ ...synced, minOrderTotal: 600 }, { ...synced, minOrderTotal: 600, deliveryCost: 0 }, terms)).to.deep.equal([]);
+      const kept = pickOperatorFields({ ...posted, minOrderTotal: 500 }, terms);
+      expect(kept).to.not.have.any.keys("minOrderTotal");
+      expect(kept.deliveryCost).to.equal(350);
     });
   });
 });

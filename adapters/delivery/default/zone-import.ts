@@ -15,11 +15,14 @@ import { LocalZoneGeometry } from "./geojson";
  *
  * Two rules shape everything here. A snapshot is applied whole or not at all,
  * so a truncated download cannot half-update the map. And the source owns only
- * the geometry and its own identifiers — tariffs, kitchen and the
- * enable switch belong to the operator, who would otherwise lose an afternoon
- * of work to somebody dragging a polygon in Google Maps.
+ * the geometry, its own identifiers and the terms its configuration names
+ * (`terms` of a zone: a restaurant system states the least sum of its zones) —
+ * the other tariffs, kitchen and the enable switch belong to the operator, who
+ * would otherwise lose an afternoon of work to somebody dragging a polygon in
+ * Google Maps.
  *
- * The one thing an import decides about a zone is how it arrives: switched off.
+ * The one thing an import decides about a zone is how it arrives: switched off,
+ * unless the snapshot says the source is the whole truth (`enableOnArrival`).
  * A folder — a layer — arrives on, because a layer that is off takes its zones
  * with it and switching one zone on would then do nothing.
  *
@@ -158,6 +161,9 @@ function changedFields(
   if (existing.name !== incoming.name) changes.push("name");
   if (JSON.stringify(existing.polygon ?? null) !== JSON.stringify(incoming.polygon)) changes.push("polygon");
   if (updateDescriptions && (existing.description ?? "") !== (incoming.description ?? "")) changes.push("description");
+  for (const [term, value] of Object.entries(incoming.terms ?? {})) {
+    if (((existing as any)[term] ?? null) !== value) changes.push(term);
+  }
   if (existing.missingFromSourceAt) changes.push("missingFromSourceAt");
   // The folder a placemark sits in is not in the source hash and changes neither
   // name nor geometry, so a zone moved between layers upstream would otherwise
@@ -290,6 +296,8 @@ export class DeliveryZoneImportService {
         // a placemark moved between folders upstream moves here too. Regrouping
         // an imported zone by hand would be undone by the next run anyway.
         parent: incoming.layer ? layerIds.get(incoming.layer.externalId) ?? null : null,
+        // the terms the source states are the source's: written on every run, as the polygon
+        ...(incoming.terms ?? {}),
       };
 
       // Descriptions double as operator-written delivery terms in this schema,
@@ -303,14 +311,17 @@ export class DeliveryZoneImportService {
         const created: RequiredField<Partial<DeliveryZoneRecord>, "id" | "polygon"> = {
           ...values,
           ...(parent && lendingLayerIds.has(parent) ? {} : options.terms),
+          // the source's own terms over the ones the import was given for new rows
+          ...(incoming.terms ?? {}),
           id: uuid(),
           polygon: incoming.polygon,
           // Off on arrival, and only here: a zone nobody has looked at yet is a
           // polygon drawn in another program, with no tariff and no decision
-          // behind it. Set on the create and not in `values`, which is also the
-          // update payload — from the moment the row exists the switch is the
+          // behind it — unless the source is the whole truth about its zones.
+          // Set on the create and not in `values`, which is also the update
+          // payload — from the moment the row exists the switch is the
           // operator’s alone.
-          enable: false,
+          enable: snapshot.enableOnArrival === true,
         };
         entries.push({ action: "create", externalId: incoming.externalId, name: incoming.name, zoneId: created.id });
         stats.created++;
