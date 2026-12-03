@@ -1,20 +1,24 @@
 import { WorkTimeValidator, WorkTime } from "@webresto/worktime";
 
 /**
- * Whether hours (`worktime` of a point, a promotion) are open at a moment - by default, this one.
- * No hours - always open.
+ * Whether hours (`worktime` of a point, a promotion) are open at a moment - by default, this one: any entry of the day
+ * is. A day may have several entries - a point open 10:00-00:15 is 00:00-00:15 and 10:00-23:59 of every day. No hours -
+ * always open.
  *
- * The validator throws rather than answering when the hours say nothing about the day - a point that works Monday to
- * Friday, asked on a Sunday. That is closed, not broken.
+ * The validator answers by the first entry of the day, so each entry is asked alone. It throws rather than answering
+ * when an entry says nothing about the day - a point that works Monday to Friday, asked on a Sunday. That is closed, not
+ * broken.
  */
 export function openByHours(worktime: WorkTime[] | null | undefined, at?: Date): boolean {
   if (!worktime || !worktime.length) return true;
 
-  try {
-    return WorkTimeValidator.isWorkNow({ worktime } as any, at).workNow !== false;
-  } catch {
-    return false;
-  }
+  return worktime.some((entry) => {
+    try {
+      return WorkTimeValidator.isWorkNow({ worktime: [entry] } as any, at).workNow !== false;
+    } catch {
+      return false;
+    }
+  });
 }
 
 /**
