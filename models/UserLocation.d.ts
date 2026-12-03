@@ -40,14 +40,16 @@ declare let Model: {
      */
     setDefault(user: string, id: string): Promise<UserLocationRecord>;
     /**
-     * Keeps an address of the customer, once per line: the address of a placed
-     * delivery, or one they add in their profile (`locationCreate`). A line the
-     * user already has keeps its name and whether it is the default, and takes
-     * the flat of the address given — the apartment, the floor, the entrance and
-     * the doorphone, as they are in it — when it has any: the next order opens
-     * with the flat of the last one. One without them (a private house) leaves the
-     * saved ones. One address per house: a flat each is a question for later.
-     * True when the address is new to them.
+     * Keeps an address of the customer, once per line and flat: the address of a
+     * placed delivery, or one they add in their profile (`locationCreate`). A flat
+     * is an address of its own — two flats of one house are two saved addresses,
+     * as a restaurant system keeps them. The flat the user already has keeps its
+     * name and whether it is the default, and takes the floor, the entrance and the
+     * doorphone of the address given: the next order to it opens with those of the
+     * last one. A flat new to a line the user has without a flat (picked on the
+     * map, added in the profile) fills that one rather than making a second. An
+     * address without a flat (a private house) to a line the user has leaves the
+     * saved ones. True when the address is new to them.
      */
     remember(user: string, address: OrderAddress): Promise<boolean>;
 };

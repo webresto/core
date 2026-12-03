@@ -15,7 +15,7 @@ import { UserRecord } from "./User";
  */
 type LocationAddress = Omit<OrderAddress, "node"> & { formatted: string };
 
-/** The flat of an address: what the next order to the same line takes from the last one (`remember`). */
+/** The flat of an address: what the next order to the same flat takes from the last one (`remember`). */
 const FLAT = ["apartment", "floor", "entrance", "doorphone"] as const;
 
 /** One attribute per field of `OrderAddress`, so the two shapes cannot drift apart. */
@@ -134,25 +134,29 @@ let Model = {
   },
 
   /**
-   * Keeps an address of the customer, once per line: the address of a placed
-   * delivery, or one they add in their profile (`locationCreate`). A line the
-   * user already has keeps its name and whether it is the default, and takes
-   * the flat of the address given — the apartment, the floor, the entrance and
-   * the doorphone, as they are in it — when it has any: the next order opens
-   * with the flat of the last one. One without them (a private house) leaves the
-   * saved ones. One address per house: a flat each is a question for later.
-   * True when the address is new to them.
+   * Keeps an address of the customer, once per line and flat: the address of a
+   * placed delivery, or one they add in their profile (`locationCreate`). A flat
+   * is an address of its own — two flats of one house are two saved addresses,
+   * as a restaurant system keeps them. The flat the user already has keeps its
+   * name and whether it is the default, and takes the floor, the entrance and the
+   * doorphone of the address given: the next order to it opens with those of the
+   * last one. A flat new to a line the user has without a flat (picked on the
+   * map, added in the profile) fills that one rather than making a second. An
+   * address without a flat (a private house) to a line the user has leaves the
+   * saved ones. True when the address is new to them.
    */
   async remember(user: string, address: OrderAddress): Promise<boolean> {
     if (!address.formatted) return false;
     const formatted = wholeLine(address.formatted, address.home);
     const given = address as Record<string, unknown>;
-    const known = await UserLocation.findOne!({ user, formatted });
+    const flatOf = (record: Record<string, unknown>) => String(record.apartment ?? "").trim();
+    const apartment = flatOf(given);
+    const saved = (await UserLocation.find!({ user, formatted })) as unknown as Record<string, unknown>[];
+    const known = apartment ? (saved.find((row) => flatOf(row) === apartment) ?? saved.find((row) => !flatOf(row))) : saved[0];
     if (known) {
       const flat = Object.fromEntries(FLAT.map((key) => [key, given[key] ?? null]));
-      const saved = known as unknown as Record<string, unknown>;
-      if (FLAT.some((key) => flat[key] !== null) && FLAT.some((key) => (saved[key] ?? null) !== flat[key])) {
-        await UserLocation.update!({ id: known.id }, flat);
+      if (apartment && FLAT.some((key) => (known[key] ?? null) !== flat[key])) {
+        await UserLocation.update!({ id: known.id as string }, flat);
       }
       return false;
     }
