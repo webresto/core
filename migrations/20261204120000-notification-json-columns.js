@@ -25,11 +25,18 @@ exports.setup = function(options, seedLink) {
  *
  * changeColumn of db-migrate-pg casts the values itself (USING "<column>"::json): the app wrote them with
  * JSON.stringify, so every one is JSON. The columns were nullable without a default and stay so.
+ *
+ * The notifications sent before are done with: their escalation saw no channel it had used, and with the columns read
+ * right it would send them again - login codes of weeks ago. They are marked exhausted once; db-migrate has no
+ * update of rows, hence runSql.
  */
 const COLUMNS = ['data', 'context', 'channels', 'requestedChannels', 'logs'];
 
 exports.up = function (db, callback) {
-  async.series(COLUMNS.map((column) => (cb) => db.changeColumn('notification', column, { type: 'json', notNull: false }, cb)), callback);
+  async.series([
+    ...COLUMNS.map((column) => (cb) => db.changeColumn('notification', column, { type: 'json', notNull: false }, cb)),
+    (cb) => db.runSql(`UPDATE notification SET "escalationExhausted" = true WHERE status = 'sent' AND "escalationExhausted" IS NOT TRUE`, cb),
+  ], callback);
 };
 
 exports.down = function (db, callback) {
