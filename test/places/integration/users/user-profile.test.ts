@@ -22,8 +22,13 @@ describe("User profile", function () {
     expect(await update({ birthday: "" })).to.include({ birthday: "" });
   });
 
-  it("refuses a longer name, a day that does not exist, a day to come, another format, and no date as null", async function () {
-    for (const values of [{ firstName: "N".repeat(201) }, { lastName: "N".repeat(201) }, { birthday: "1990-02-30" }, { birthday: "2999-01-01" }, { birthday: "14.05.1990" }, { birthday: null }]) {
+  it("takes a contact email and null as none (GraphQL turns an empty one into null)", async function () {
+    expect(await update({ email: "customer@example.com" })).to.include({ email: "customer@example.com" });
+    expect(await update({ email: null })).to.include({ email: null });
+  });
+
+  it("refuses a longer name, a day that does not exist, a day to come, another format, no date as null, and not an email", async function () {
+    for (const values of [{ firstName: "N".repeat(201) }, { lastName: "N".repeat(201) }, { birthday: "1990-02-30" }, { birthday: "2999-01-01" }, { birthday: "14.05.1990" }, { birthday: null }, { email: "customer" }]) {
       expect(await thrown(update(values)), JSON.stringify(values)).to.not.equal(null);
     }
   });
