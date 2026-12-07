@@ -105,8 +105,9 @@ function startOfMonth(date) {
   return new Date(date.getFullYear(), date.getMonth(), 1);
 }
 
+// The last moment of the month: the server includes `to`, so the orders of the last day count too.
 function endOfMonth(date) {
-  return new Date(date.getFullYear(), date.getMonth() + 1, 0);
+  return new Date(date.getFullYear(), date.getMonth() + 1, 0, 23, 59, 59, 999);
 }
 
 function addMonths(date, delta) {
@@ -237,7 +238,7 @@ function OrdersReportContent({ locale }) {
             <input
               type="date"
               value={toDateInputValue(toDate)}
-              onChange={e => setToDate(new Date(e.target.value + 'T23:59:59'))}
+              onChange={e => setToDate(new Date(e.target.value + 'T23:59:59.999'))}
               style={{ padding: '5px 8px', borderRadius: 6, border: '1px solid var(--border)', background: 'var(--background)', color: 'var(--foreground)', fontSize: 13, cursor: 'pointer', outline: 'none' }}
             />
             <Button variant="outline" size="sm" onClick={applyRange}>{t('Apply')}</Button>
