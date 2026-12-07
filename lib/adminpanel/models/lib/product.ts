@@ -189,10 +189,4 @@ export class ProductConfig {
     public static edit(): CreateUpdateConfig {
         return { fields: this.fields };
     }
-
-    public static list(): {fields: FieldsModels} {
-        return {
-            fields: {}
-        }
-    }
 }

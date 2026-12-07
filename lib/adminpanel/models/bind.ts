@@ -62,6 +62,49 @@ const tagsListField = {
 // CRUD screens.
 const hiddenField = { visible: false };
 
+/**
+ * Only the `shown` fields of a model, in this order. Adminizer shows every attribute of a model it
+ * is not told to hide, hence the rest are hidden by name.
+ */
+function onlyFields(model: string, shown: Record<string, object>) {
+  const all = [...Object.keys(require(`../../../models/${model}`).attributes), "createdAt", "updatedAt"];
+  return { ...shown, ...Object.fromEntries(all.filter((key) => !(key in shown)).map((key) => [key, hiddenField])) };
+}
+
+/** A date of a list as the restaurant reads it, "07.12.2026 21:15": the process runs in its timezone. */
+const listDate = (title: string) => ({
+  title,
+  displayModifier(value: unknown) {
+    if (value === null || value === undefined) return "";
+    const date = new Date(value as number);
+    const two = (n: number) => String(n).padStart(2, "0");
+    return `${two(date.getDate())}.${two(date.getMonth() + 1)}.${date.getFullYear()} ${two(date.getHours())}:${two(date.getMinutes())}`;
+  },
+});
+
+const phoneText = (phone: any) => (phone?.number ? `+${phone.code}${phone.number}` : "");
+
+const SERVICE_TYPE_TITLES: Record<string, string> = { delivery: "Доставка", pickup: "Самовывоз", "dine-in": "В зале" };
+
+/**
+ * The kitchens of an order are ids, and a list hands `displayModifier` the value only: their titles
+ * come from a copy of the places, read again in the background once it is a minute old.
+ */
+let placeTitles = new Map<string, string>();
+let placeTitlesReadAt = 0;
+function readPlaceTitles() {
+  placeTitlesReadAt = Date.now();
+  Place.find!({})
+    .then((places) => { placeTitles = new Map(places.map((place) => [place.id, place.title])); })
+    .catch((error) => sails.log.warn("Adminpanel > order list: the titles of the kitchens are not read", error));
+}
+// Read at the start too, so the first list after it shows titles, not ids
+sails.on("lifted", readPlaceTitles);
+function kitchenTitles(ids: unknown): string {
+  if (Date.now() - placeTitlesReadAt > 60_000) readPlaceTitles();
+  return Array.isArray(ids) ? ids.map((id) => placeTitles.get(id) ?? id).join(", ") : "";
+}
+
 // A dish with variants (`interfaces/Variants.ts`): the "variants-editor" custom control holds the
 // attributes and the list of variants in add/edit; the list shows how many variants a dish has.
 const variantsEditField = {
@@ -87,21 +130,17 @@ const variantsListField = {
  */
 function variantFormFields() {
   const product: Record<string, any> = ProductConfig.fields;
-  const hidden = Object.fromEntries(
-    [...Object.keys(require("../../../models/Dish").attributes), "createdAt", "updatedAt"].map((key) => [key, hiddenField]),
-  );
   const own = [
     "weight", "description", "images",
     "energyAmount", "energyFullAmount", "proteinAmount", "proteinFullAmount", "fatAmount", "fatFullAmount",
     "carbohydrateAmount", "carbohydrateFullAmount", "fiberAmount", "fiberFullAmount",
   ];
-  return {
-    ...hidden,
+  return onlyFields("Dish", {
     name: { title: "Name", disabled: true, tooltip: "Built of the name of the dish and of the values of the variant." },
     price: { title: "Price" },
     enable: { title: "Enable", tooltip: "Switched off, the variant cannot be chosen; the dish stays in the menu with its other variants." },
     ...Object.fromEntries(own.map((key) => [key, product[key]])),
-  };
+  });
 }
 
 export const models = {
@@ -118,23 +157,14 @@ export const models = {
       identities: hiddenField,
     },
     list: {
-      fields: {
-        id: true,
-        firstName: true,
-        lastName: true,
-        email: true,
-        phone: true,
-        verified: true,
-        isDeleted: true,
-        createdAt: true,
-        updatedAt: true,
-        history: hiddenField,
-        locations: hiddenField,
-        devices: hiddenField,
-        favorites: hiddenField,
-        bonusProgram: hiddenField,
-        identities: hiddenField,
-      }
+      fields: onlyFields("User", {
+        firstName: { title: "First name" },
+        lastName: { title: "Last name" },
+        phone: { title: "Phone", displayModifier: phoneText },
+        email: { title: "Email" },
+        orderCount: { title: "Order count" },
+        createdAt: listDate("Created"),
+      }),
     },
     edit: {
       fields: {
@@ -198,13 +228,16 @@ export const models = {
     title: 'Products',
     icon: 'restaurant_menu',
     list: {
-      ...ProductConfig.list(),
-      fields: {
-        ...ProductConfig.list().fields,
-        tags: tagsListField,
+      fields: onlyFields("Dish", {
+        name: { title: "Product name" },
+        price: { title: "Price" },
+        weight: { title: "Weight, g" },
+        parentGroup: { title: "Section" },
+        enable: { title: "Enabled" },
         variants: variantsListField,
-        parentId: hiddenField,
-      },
+        tags: tagsListField,
+        rmsId: { title: "ERP code" },
+      }),
     },
     edit: {
       ...ProductConfig.edit(),
@@ -252,7 +285,21 @@ export const models = {
     model: 'order',
     title: 'Orders',
     icon: 'shopping_cart',
-    list: OrderConfig.list(),
+    list: {
+      fields: onlyFields("Order", {
+        shortId: { title: "Order number" },
+        createdAt: listDate("Created"),
+        state: { title: "Status" },
+        total: { title: "Total" },
+        customer: {
+          title: "Customer",
+          displayModifier: (customer: any) => [customer?.name, phoneText(customer?.phone)].filter(Boolean).join(", "),
+        },
+        serviceType: { title: "Service type", displayModifier: (type: string) => SERVICE_TYPE_TITLES[type] ?? type },
+        cookingPoints: { title: "Kitchen", displayModifier: kitchenTitles },
+        paid: { title: "Paid" },
+      }),
+    },
     edit: OrderConfig.edit(),
   },
   userdevice: {
@@ -344,10 +391,18 @@ export const models = {
     model: 'place',
     title: 'Places',
     icon: 'place',
+    // The city list names its places by this; without it Adminizer takes the field of the listed row (`name`), which a place has not.
+    titleField: 'title',
     list: {
-      fields: {
+      fields: onlyFields("Place", {
+        title: { title: "Place name" },
+        address: { title: "Address" },
+        city: { title: "City" },
+        phone: { title: "Phone" },
+        enable: { title: "Enabled" },
         worktime: worktimeListField,
-      }
+        rmsId: { title: "ERP code" },
+      }),
     },
     edit: {
       fields: {
@@ -394,6 +449,15 @@ export const models = {
     model: 'city',
     title: 'Cities',
     icon: 'location_city',
+    // The place list names its city by this; without it Adminizer takes the field of the listed row (`title`), which a city has not.
+    titleField: 'name',
+    list: {
+      fields: onlyFields("City", {
+        name: { title: "City name" },
+        slug: { title: "City slug" },
+        places: { title: "Places" },
+      }),
+    },
   },
   paymentMethod: {
     model: 'paymentmethod',
