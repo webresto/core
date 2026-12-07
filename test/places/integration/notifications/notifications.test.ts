@@ -190,7 +190,7 @@ describe("Notifications", function () {
       // delivery, and one the user never logged in by fails without spending the attempt limit.
       const unreachable = new TestChannel("channel-3", 3);
       (unreachable as any).send = async () => {
-        throw new Error("no account");
+        throw Object.assign(new Error("no account"), { recipientUnreachable: true });
       };
       for (const channel of [channel1, channel2, unreachable]) (channel as any).forceSend = true;
       NotificationManager.registerChannel(unreachable);
@@ -205,6 +205,37 @@ describe("Notifications", function () {
       } finally {
         for (const channel of [channel1, channel2]) (channel as any).forceSend = false;
         NotificationManager.channels.splice(NotificationManager.channels.indexOf(unreachable), 1);
+      }
+    });
+
+    it("keeps a channel ready when it cannot reach this recipient, and logs why; a failure of the channel marks it", async function () {
+      // A messenger the customer never linked is about the customer: the channels page must not show the
+      // channel broken, with the customer's id in the error, for it.
+      const messenger = new TestChannel("channel-3", 3);
+      let failure: Error = Object.assign(new Error("Customer 1 has no linked account"), { recipientUnreachable: true });
+      (messenger as any).send = async () => {
+        throw failure;
+      };
+      NotificationManager.registerChannel(messenger);
+      const logged: string[] = [];
+      // the log is written to the record in 5 s; its event goes at once
+      emitter.on("core:notification-log", "notifications-test-recipient", (_notification: unknown, entry: { message: string }) => {
+        logged.push(entry.message);
+      });
+      try {
+        await NotificationDispatcher.send({ user, title: "Title 1", body: "Body 1", channelTypes: ["channel-3"] });
+        expect(messenger.status).to.equal("ready");
+        expect(messenger.error).to.equal(null);
+        expect(logged.join(" ")).to.contain("channel-3: failed (Customer 1 has no linked account)");
+
+        failure = new Error("401 Unauthorized");
+        await NotificationDispatcher.send({ user, title: "Title 1", body: "Body 1", channelTypes: ["channel-3"] });
+        expect(messenger.status).to.equal("error");
+        expect(messenger.error).to.equal("401 Unauthorized");
+      } finally {
+        // `emitter.off` does not unsubscribe: a subscriber that does nothing replaces this one.
+        emitter.on("core:notification-log", "notifications-test-recipient", () => undefined);
+        NotificationManager.channels.splice(NotificationManager.channels.indexOf(messenger), 1);
       }
     });
 

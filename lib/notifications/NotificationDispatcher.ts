@@ -389,7 +389,7 @@ export class NotificationDispatcher {
         } else {
           attempts += 1;
           const content = resolveChannelContent(notification, priorityChannel.type, locale);
-          sent = await priorityChannel.trySendMessage(
+          const result = await priorityChannel.trySendMessage(
             notification.badge,
             content.body,
             null as any,
@@ -397,8 +397,9 @@ export class NotificationDispatcher {
             channelData as any,
             priorityDevice
           );
+          sent = result.ok;
           await emitDeliveryAttempt(notification, priorityChannel.type, sent ? "success" : "failed");
-          trace.push(`${priorityChannel.type}: ${sent ? "sent" : `failed (${priorityChannel.error || "unknown error"})`}`);
+          trace.push(`${priorityChannel.type}: ${result.ok ? "sent" : `failed (${result.error})`}`);
         }
       }
 
@@ -479,7 +480,7 @@ export class NotificationDispatcher {
         } else {
           attempts += 1;
           const content = resolveChannelContent(notification, priorityChannel.type, locale);
-          const ok = await priorityChannel.trySendMessage(
+          const result = await priorityChannel.trySendMessage(
             notification.badge,
             content.body,
             notification.user as any,
@@ -487,15 +488,15 @@ export class NotificationDispatcher {
             channelData as any,
             priorityDevice
           );
-          await emitDeliveryAttempt(notification, priorityChannel.type, ok ? "success" : "failed");
-          if (ok) {
+          await emitDeliveryAttempt(notification, priorityChannel.type, result.ok ? "success" : "failed");
+          if (result.ok) {
             const priorityCost = Number(priorityChannel.cost) || 0;
             successChannels.push({ type: priorityChannel.type, cost: priorityCost, sentAt: Date.now() });
             spentCost += priorityCost;
             priorityDelivered = true;
             trace.push(`priority ${priorityChannel.type}: sent (cost ${priorityCost})`);
           } else {
-            trace.push(`priority ${priorityChannel.type}: failed (${priorityChannel.error || "unknown error"})`);
+            trace.push(`priority ${priorityChannel.type}: failed (${result.error})`);
           }
         }
       }
@@ -536,7 +537,7 @@ export class NotificationDispatcher {
         if (!channel.forceSend) attempts += 1;
 
         const content = resolveChannelContent(notification, channel.type, locale);
-        const ok = await channel.trySendMessage(
+        const result = await channel.trySendMessage(
           notification.badge,
           content.body,
           notification.user as any,
@@ -544,16 +545,16 @@ export class NotificationDispatcher {
           channelData as any,
           priorityDevice
         );
-        await emitDeliveryAttempt(notification, channel.type, ok ? "success" : "failed");
+        await emitDeliveryAttempt(notification, channel.type, result.ok ? "success" : "failed");
 
-        if (ok) {
+        if (result.ok) {
           const channelCost = Number(channel.cost) || 0;
           successChannels.push({ type: channel.type, cost: channelCost, sentAt: Date.now() });
           spentCost += channelCost;
           trace.push(`${channel.type}: sent (cost ${channelCost})`);
           if (channel.forceSend !== true) break;
         } else {
-          trace.push(`${channel.type}: failed (${channel.error || "unknown error"})`);
+          trace.push(`${channel.type}: failed (${result.error})`);
         }
       }
     }
@@ -794,16 +795,16 @@ export class NotificationDispatcher {
 
       if (!channel.forceSend) attempts += 1;
       const content = resolveChannelContent(notification, channel.type, locale);
-      const ok = await channel.trySendMessage(
+      const result = await channel.trySendMessage(
         notification.badge,
         content.body,
         notification.user as any,
         content.title,
         channelData as any
       );
-      await emitDeliveryAttempt(notification, channel.type, ok ? "success" : "failed");
+      await emitDeliveryAttempt(notification, channel.type, result.ok ? "success" : "failed");
 
-      if (ok) {
+      if (result.ok) {
         const channelCost = Number(channel.cost) || 0;
         spentCost += channelCost;
         const newEntry: NotificationChannelEntry = { type: channel.type, cost: channelCost, sentAt: Date.now() };
@@ -822,7 +823,7 @@ export class NotificationDispatcher {
         );
         return;
       } else {
-        trace.push(`${channel.type}: failed (${channel.error || "unknown error"})`);
+        trace.push(`${channel.type}: failed (${result.error})`);
       }
     }
 
