@@ -1173,7 +1173,11 @@ function NotificationsManagerContent({ permissions = { canView: true, canManage:
                 ) : (
                   <span style={{ fontSize: 12, color: 'var(--muted-foreground)' }}>{channel.cost ?? '-'}</span>
                 );
-                const groupsText = Array.isArray(channel.forGroupTo) ? channel.forGroupTo.join(', ') : '-';
+                // the groups as the send form names them
+                const groupsText = Array.isArray(channel.forGroupTo)
+                  ? channel.forGroupTo.map((group) => ({ user: t('User'), manager: t('Manager') }[group] || group)).join(', ')
+                  : '-';
+                const forceSendText = channel.forceSend ? t('Yes') : t('No');
 
                 // Mobile: stacked card with labelled rows so all fields stay reachable.
                 if (isMobile) {
@@ -1207,7 +1211,7 @@ function NotificationsManagerContent({ permissions = { canView: true, canManage:
                         </div>
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                           <span style={cardLabel}>{t('Force send')}</span>
-                          <span style={cardValue}>{String(Boolean(channel.forceSend))}</span>
+                          <span style={cardValue}>{forceSendText}</span>
                         </div>
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 }}>
                           <span style={cardLabel}>{t('Class')}</span>
@@ -1229,7 +1233,7 @@ function NotificationsManagerContent({ permissions = { canView: true, canManage:
                     <div>{weightInput}</div>
                     <div>{costInput}</div>
                     <div style={{ display: 'flex', alignItems: 'center', minHeight: 34 }}>{stopEscalationSwitch}</div>
-                    <div style={{ fontSize: 12, color: 'var(--muted-foreground)' }}>{String(Boolean(channel.forceSend))}</div>
+                    <div style={{ fontSize: 12, color: 'var(--muted-foreground)' }}>{forceSendText}</div>
                     <div style={{ fontSize: 12, color: 'var(--muted-foreground)' }}>{channel.className || '-'}</div>
                   </div>
                 );
