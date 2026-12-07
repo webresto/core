@@ -1073,7 +1073,7 @@ function NotificationsManagerContent({ permissions = { canView: true, canManage:
             <div style={{ border: isMobile ? 'none' : '1px solid var(--border)', borderRadius: 12, overflowX: isMobile ? 'visible' : 'auto', overflowY: 'hidden', display: isMobile ? 'flex' : 'block', flexDirection: 'column', gap: isMobile ? 12 : 0 }}>
               {!isMobile && (
               <div style={{ display: 'grid', minWidth: 860, gridTemplateColumns: 'minmax(140px, 1fr) minmax(150px, 0.9fr) minmax(150px, 0.8fr) minmax(180px, 1fr) minmax(90px, 0.6fr) minmax(90px, 0.6fr) minmax(110px, 0.7fr) minmax(100px, 0.7fr) minmax(140px, 1fr)', gap: 12, padding: '12px 14px', background: 'var(--muted)', fontSize: 12, fontWeight: 700, color: 'var(--muted-foreground)' }}>
-                <div>{t('Channel')}</div><div>{t('Status')}</div><div>{t('Enabled')}</div><div>{t('Groups')}</div><div>{t('Weight')}</div><div>{t('Cost')}</div><div title={t('A successful send through this channel stops the unread escalation')}>{t('Final channel')}</div><div>{t('Force send')}</div><div>{t('Class')}</div>
+                <div>{t('Channel')}</div><div>{t('Status')}</div><div>{t('Enabled')}</div><div>{t('Groups')}</div><div>{t('Channel weight')}</div><div>{t('Cost')}</div><div title={t('A successful send through this channel stops the unread escalation')}>{t('Final channel')}</div><div>{t('Force send')}</div><div>{t('Class')}</div>
               </div>
               )}
               {channels.map((channel) => {
@@ -1196,7 +1196,7 @@ function NotificationsManagerContent({ permissions = { canView: true, canManage:
                       </div>
                       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                          <span style={cardLabel}>{t('Weight')}</span>
+                          <span style={cardLabel}>{t('Channel weight')}</span>
                           {weightInput}
                         </div>
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
