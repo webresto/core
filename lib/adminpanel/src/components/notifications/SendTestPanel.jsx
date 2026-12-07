@@ -60,7 +60,9 @@ export default function SendTestPanel({ t, notificationsApi, events, locales, de
   const eventList = Array.isArray(events) ? events : [];
   const localeList = Array.isArray(locales) ? locales : [];
 
-  const [eventKey, setEventKey] = useState(lockedEventKey || (eventList[0]?.key || ''));
+  const [pickedKey, setPickedKey] = useState('');
+  // The events arrive after the first render, so the first one stands until another is picked.
+  const eventKey = lockedEventKey || pickedKey || eventList[0]?.key || '';
   const [userId, setUserId] = useState('');
   const [locale, setLocale] = useState(defaultLocale || '');
   const [context, setContext] = useState({});
@@ -69,8 +71,6 @@ export default function SendTestPanel({ t, notificationsApi, events, locales, de
   const [running, setRunning] = useState(false);
   const [error, setError] = useState('');
   const [confirmReal, setConfirmReal] = useState(false);
-
-  useEffect(() => { if (lockedEventKey) setEventKey(lockedEventKey); }, [lockedEventKey]);
 
   const selectedEvent = useMemo(() => eventList.find((e) => e.key === eventKey) || null, [eventList, eventKey]);
 
@@ -116,7 +116,7 @@ export default function SendTestPanel({ t, notificationsApi, events, locales, de
         {!lockedEventKey && (
           <div style={styles.field}>
             <Label style={styles.fieldLabel}>{t('Event')}</Label>
-            <Select value={eventKey} onValueChange={setEventKey}>
+            <Select value={eventKey} onValueChange={setPickedKey}>
               <SelectTrigger><SelectValue placeholder={t('Select event')} /></SelectTrigger>
               <SelectContent>
                 {eventList.map((e) => <SelectItem key={e.key} value={e.key}>{e.name || e.key}</SelectItem>)}
