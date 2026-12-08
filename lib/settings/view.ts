@@ -49,23 +49,26 @@ export interface SettingView {
  *     consumer reads another.
  *   - a secret setting is write-only: a UI may set a new value, but the stored one (token /
  *     password / key) never leaves the database — only the fact that it is set.
+ *
+ * The words of a declaration - name, description, tooltip, the titles and descriptions of its schema - are English and
+ * go through `t`, the dictionary of the admin panel, where core and the modules put their translations.
  */
-export function describeSetting(setting: any): SettingView {
+export function describeSetting(setting: any, t: Translate): SettingView {
   const env = Settings.envOverride(setting);
   const effectiveValue = env.active ? (env.valid ? env.value : null) : setting.value;
   const secret = setting.secret ?? false;
   return {
     id: setting.id,
     key: setting.key,
-    name: setting.name || null,
-    description: setting.description || null,
-    tooltip: setting.tooltip || null,
+    name: setting.name ? t(setting.name) : null,
+    description: setting.description ? t(setting.description) : null,
+    tooltip: setting.tooltip ? t(setting.tooltip) : null,
     type: setting.type,
     secret,
     hasValue: effectiveValue !== null && effectiveValue !== undefined,
     value: secret ? null : (effectiveValue ?? null),
     defaultValue: secret ? null : (setting.defaultValue ?? null),
-    jsonSchema: getSettingSchema(setting),
+    jsonSchema: translateSchema(getSettingSchema(setting), t),
     // Human wording of the `pattern` rule, so no UI ever shows a raw regexp.
     patternHint: getSettingPatternHint(setting),
     uiSchema: setting.uiSchema || null,
@@ -77,10 +80,20 @@ export function describeSetting(setting: any): SettingView {
   };
 }
 
+/** The titles and the descriptions of a JSON schema, through `t`; a property called "title" is an object, not a word. */
+function translateSchema(schema: unknown, t: Translate): any {
+  if (Array.isArray(schema)) return schema.map((item) => translateSchema(item, t));
+  if (!schema || typeof schema !== "object") return schema;
+  return Object.fromEntries(Object.entries(schema).map(([key, value]) => [
+    key,
+    (key === "title" || key === "description") && typeof value === "string" ? t(value) : translateSchema(value, t),
+  ]));
+}
+
 /** Every setting, by key — the order the settings page and the app both show. */
-export async function listSettings(): Promise<SettingView[]> {
+export async function listSettings(t: Translate): Promise<SettingView[]> {
   const settings = await Settings.find().sort("key ASC");
-  return settings.map(describeSetting);
+  return settings.map((setting) => describeSetting(setting, t));
 }
 
 export type ApplyRefusal = "not_found" | "read_only" | "env" | "invalid";
@@ -120,7 +133,7 @@ export async function applySetting(key: string, value: any, t: Translate): Promi
 
   // The flags belong to the declaration, not to the written row: read them off the setting as it
   // was, so `secret` cannot be lost by a write (and a secret's new value is not echoed back).
-  return { ok: true, item: describeSetting({ ...setting, ...updated, secret: setting.secret, readOnly: setting.readOnly }) };
+  return { ok: true, item: describeSetting({ ...setting, ...updated, secret: setting.secret, readOnly: setting.readOnly }, t) };
 }
 
 export interface SettingsDump {
