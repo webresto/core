@@ -1,16 +1,6 @@
 import { CreateUpdateConfig, FieldsModels } from "adminizer";
-import { summarizeOrderLogs } from "../../controls/orderLogsViewerHelper";
 
 export class OrderConfig {
-  static listFields: FieldsModels = {
-    logs: {
-      title: "Logs",
-      displayModifier(value: unknown) {
-        return summarizeOrderLogs(value);
-      },
-    },
-  };
-
   static editFields: FieldsModels = {
     /**
      * Dine-in: what the venue calls the table the order is served at. Written by whoever takes the
@@ -41,12 +31,6 @@ export class OrderConfig {
       },
     },
   };
-
-  public static list(): { fields: FieldsModels } {
-    return {
-      fields: this.listFields,
-    };
-  }
 
   public static edit(): CreateUpdateConfig {
     return {

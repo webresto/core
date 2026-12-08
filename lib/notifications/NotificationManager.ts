@@ -72,7 +72,10 @@ export type DeliveryStatus = {
   raw?: object
 }
 
-const NOTIFICATION_CHANNELS_GLOBAL_KEY = "__restoappNotificationManagerChannels";
+/** One send through a channel (`Channel.trySendMessage`): a failure carries its reason. */
+export type ChannelSendResult = { ok: true } | { ok: false; error: string };
+
+const NOTIFICATION_CHANNELS_GLOBAL_KEY ="__restoappNotificationManagerChannels";
 const NOTIFICATION_CHANNELS_STATE_SETTING_KEY = "NOTIFICATION_CHANNELS_STATE";
 const NOTIFICATION_CHANNELS_STATE_SETTING = require("../../settings/notification_channels_state.json");
 
@@ -224,6 +227,12 @@ export abstract class Channel {
     priorityDevice?: UserDeviceRecord
   ): Promise<string | void>;
 
+  /**
+   * One send. A failure's reason comes back in the result (for the notification's log), not through the
+   * channel: several sends run at once. Only a failure of the channel itself marks its status. `send()`
+   * throws an error with `recipientUnreachable: true` when this recipient cannot be reached (no linked
+   * account, the bot blocked by them) — the channel is fine, its status stays as it is.
+   */
   public async trySendMessage(
     badge: Badge,
     message: string,
@@ -231,21 +240,26 @@ export abstract class Channel {
     subject?: string,
     data?: object,
     priorityDevice?: UserDeviceRecord
-  ): Promise<boolean> {
+  ): Promise<ChannelSendResult> {
     if (!this.isEnabled()) {
       sails.log.verbose(`[NotificationManager] Channel ${this.type} disabled, skipping`);
-      return false;
+      return { ok: false, error: "channel disabled" };
     }
     try {
       await this.send(badge, message, user, subject, data, priorityDevice);
       this.setStatus("ready", null);
       sails.log.debug(`Notification manager > ${this.type}: ${badge}, ${message}, ${user}`);
-      return true;
+      return { ok: true };
     } catch (error) {
-      this.setStatus("error", String(error));
-      sails.log.error(`Failed to send message via ${this.type}. Error: ${error}`);
+      const reason = error instanceof Error ? error.message : String(error);
+      if ((error as { recipientUnreachable?: unknown })?.recipientUnreachable === true) {
+        sails.log.verbose(`Notification manager > ${this.type}: the recipient is not reachable: ${reason}`);
+        return { ok: false, error: reason };
+      }
+      this.setStatus("error", reason);
+      sails.log.error(`Failed to send message via ${this.type}. Error: ${reason}`);
       sails.log.warn(`✉️ Notification manager > console: ${badge}, ${message}, ${user}`)
-      return false;
+      return { ok: false, error: reason };
     }
   }
 
@@ -477,7 +491,7 @@ export class NotificationManager {
         continue;
       }
 
-      const ok = await channel.trySendMessage(badge, message, user, subject, data);
+      const { ok } = await channel.trySendMessage(badge, message, user, subject, data);
 
       if (ok) {
         sent = true;

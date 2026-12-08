@@ -543,7 +543,8 @@ function ImportDialog({ open, onOpenChange, diff, selected, setSelected, result,
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl max-h-[85vh] flex flex-col">
+      {/* Adminizer's overlay sits at z-[1010]; the dialog must be above it, like AskDialog */}
+      <DialogContent className="max-w-2xl max-h-[85vh] flex flex-col z-[1011]">
         <DialogHeader>
           <DialogTitle>{t('Import settings')}</DialogTitle>
         </DialogHeader>
@@ -1032,7 +1033,7 @@ function SettingsManagerContent({ bootId }) {
         <Sheet open={mobileSheetOpen} onOpenChange={setMobileSheetOpen}>
           <SheetContent side="top" className="flex flex-col p-0" style={{ height: '75vh' }}>
             <SheetHeader className="p-3 border-b flex-shrink-0">
-              <SheetTitle className="sr-only">{t('Title')}</SheetTitle>
+              <SheetTitle className="sr-only">{t('Settings')}</SheetTitle>
               <Input
                 ref={searchRef}
                 type="search"
@@ -1074,7 +1075,7 @@ function SettingsManagerContent({ bootId }) {
       <div className="w-80 flex flex-col overflow-hidden border-r" style={{ minWidth: 260, maxWidth: 420, background: 'var(--muted)' }}>
         <div className="flex-shrink-0 p-3 border-b">
           <div className="flex items-center justify-between mb-3">
-            <span className="font-bold text-base">{t('Title')}</span>
+            <span className="font-bold text-base">{t('Settings')}</span>
             <div className="flex gap-1">
               <Button variant="outline" size="sm" onClick={handleExport} title={t('Export json')}>
                 <Download className="w-3.5 h-3.5 mr-1" />

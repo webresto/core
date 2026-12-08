@@ -82,20 +82,3 @@ export function safeStringify(data: unknown): string {
     return String(data);
   }
 }
-
-export function summarizeOrderLogs(logs: unknown): string {
-  const normalized = normalizeOrderLogs(logs);
-
-  if (normalized.length === 0) {
-    return "Нет логов";
-  }
-
-  const counts = normalized.reduce((acc: Record<string, number>, item: ViewerLogRecord) => {
-    acc[item.level] = (acc[item.level] || 0) + 1;
-    return acc;
-  }, {});
-
-  return ["debug", "info", "warn", "error"]
-    .map((level: string) => `${level}:${counts[level] || 0}`)
-    .join(" ");
-}

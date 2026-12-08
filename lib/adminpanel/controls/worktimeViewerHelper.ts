@@ -32,14 +32,15 @@ const DAYS: ViewerDay[] = [
   "sunday",
 ];
 
+// The summary of a list is made on the server without the language of the panel: in Russian, as "Не задано" below
 const DAY_ABBR: Record<ViewerDay, string> = {
-  monday: "Mon",
-  tuesday: "Tue",
-  wednesday: "Wed",
-  thursday: "Thu",
-  friday: "Fri",
-  saturday: "Sat",
-  sunday: "Sun",
+  monday: "Пн",
+  tuesday: "Вт",
+  wednesday: "Ср",
+  thursday: "Чт",
+  friday: "Пт",
+  saturday: "Сб",
+  sunday: "Вс",
 };
 
 function normalizeBase(candidate: { [k: string]: unknown }): ViewerWorktimeBase {

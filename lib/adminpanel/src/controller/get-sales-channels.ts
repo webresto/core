@@ -17,7 +17,8 @@ export default async function GetSalesChannelsController(req: any, res: any) {
     const type = String(req.query.type || "").trim();
     const concept = String(req.query.concept || "").trim();
 
-    const channels = await SalesChannel.find({}).sort("sortOrder ASC");
+    // Equal sortOrder (0 by default) needs a stable tie-break, or a save reshuffles the list.
+    const channels = await SalesChannel.find!({}).sort([{ sortOrder: "ASC" }, { createdAt: "ASC" }, { id: "ASC" }]);
     // Readiness comes from the providers on every read, so a finished build shows up at once.
     const [installed, statuses] = await Promise.all([getInstalledProviderAppIds(), refreshStatuses(channels)]);
     const mapped = channels.map((c: any) => mapChannel(c, { canManage, installed, computed: statuses[c.id], req }));
