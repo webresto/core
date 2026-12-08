@@ -391,8 +391,6 @@ export const models = {
     model: 'place',
     title: 'Places',
     icon: 'place',
-    // The city list names its places by this; without it Adminizer takes the field of the listed row (`name`), which a place has not.
-    titleField: 'title',
     list: {
       fields: onlyFields("Place", {
         title: { title: "Place name" },
@@ -449,8 +447,6 @@ export const models = {
     model: 'city',
     title: 'Cities',
     icon: 'location_city',
-    // The place list names its city by this; without it Adminizer takes the field of the listed row (`title`), which a city has not.
-    titleField: 'name',
     list: {
       fields: onlyFields("City", {
         name: { title: "City name" },
