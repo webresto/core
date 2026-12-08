@@ -87,7 +87,7 @@ describe("RMS adapter", function () {
     await Order.check({id: order.id}, customer, false, address);
     order = await Order.findOne(order.id)
     expect(order.total > minDeliveryAmount).to.equal(false);
-    expect(order.delivery.message).to.equal(`Minimum amount not allowed`);
+    expect(order.delivery.message).to.contain(String(minDeliveryAmount));
     await Settings.set("MIN_DELIVERY_AMOUNT", {key: "MIN_DELIVERY_AMOUNT", value: 0});
   });
 
@@ -127,6 +127,25 @@ describe("RMS adapter", function () {
     await Settings.set("FREE_DELIVERY_FROM", {key: "FREE_DELIVERY_FROM", value: 0});
     await Settings.set("DELIVERY_COST", {key: "DELIVERY_COST", value: 0});
   });
+  it("cart without an address: the threshold is already known", async () => {
+    const dish = await Dish.createOrUpdate(dishGenerator({ name: "no address threshold dish", price: 100, concept: undefined }));
+    await Settings.set("FREE_DELIVERY_FROM", {key: "FREE_DELIVERY_FROM", value: 1000});
+
+    let order = await Order.create({id: "test-threshold-without-address"}).fetch();
+    await Order.addDish({id: order.id}, dish, 3, [], "", "user");
+    await Order.updateOne({id: order.id}).set({selfService: false});
+    await Order.countCart({id: order.id});
+    order = await Order.findOne(order.id);
+    expect(order.delivery.freeDeliveryFrom).to.equal(1000);
+    expect(order.delivery.allowed).to.equal(false);
+    expect(order.deliveryCost).to.equal(0);
+
+    await Settings.set("FREE_DELIVERY_FROM", {key: "FREE_DELIVERY_FROM", value: 0});
+    await Order.countCart({id: order.id});
+    order = await Order.findOne(order.id);
+    expect(order.delivery.freeDeliveryFrom).to.equal(null);
+  });
+
   it("cart address without a city: countCart takes CITY and calculates the delivery in the cart", async () => {
     const dish = await Dish.createOrUpdate(dishGenerator({ name: "cart delivery city dish", price: 100, concept: undefined }));
     await Settings.set("CITY", {key: "CITY", value: "Test City"});
@@ -142,7 +161,7 @@ describe("RMS adapter", function () {
     expect(order.state).to.equal("CART");
     expect(order.address.city).to.equal("Test City");
     expect(order.delivery.allowed).to.equal(false);
-    expect(order.delivery.message).to.equal("Minimum amount not allowed");
+    expect(order.delivery.message).to.contain("500");
 
     // above the minimum: the cart gets the delivery cost
     await Settings.set("MIN_DELIVERY_AMOUNT", {key: "MIN_DELIVERY_AMOUNT", value: 0});

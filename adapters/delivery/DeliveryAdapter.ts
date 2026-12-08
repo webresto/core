@@ -26,7 +26,8 @@ export interface Delivery {
    */
   hasError?: boolean
   /**
-   * Basket sum (order.basketTotal) from which delivery to this address is free.
+   * Basket sum (order.basketTotal) from which delivery to this address is free
+   * (before the address is set: see getFreeDeliveryFrom).
    * null/undefined: the adapter has no free-delivery threshold. Shown in the cart as
    * "N left until free delivery".
    */
@@ -59,4 +60,13 @@ export default abstract class DeliveryAdapter {
   }
 
   public abstract checkAbility(address: Address): Promise<Delivery>;
+
+  /**
+   * Free-delivery threshold known before the address is: core asks for it while the
+   * delivery cannot be calculated yet, so the cart can already show "N left until free
+   * delivery". null: depends on the address (the default).
+   */
+  public async getFreeDeliveryFrom(order: OrderRecord): Promise<number | null> {
+    return null;
+  }
 }

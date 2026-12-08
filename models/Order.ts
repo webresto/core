@@ -1978,6 +1978,9 @@ let Model = {
                 hasError: true
               }
             }
+          } else {
+            // no address yet: nothing to calculate, but the cart may show the threshold
+            delivery.freeDeliveryFrom = await deliveryAdapter.getFreeDeliveryFrom?.(order) ?? null;
           }
         }
 

@@ -2,6 +2,7 @@ import Address from "../../../interfaces/Address";
 import { CurrencyISOList } from "../../../interfaces/Country";
 import { OrderRecord } from "../../../models/Order";
 import DeliveryAdapter, { Delivery } from "../DeliveryAdapter";
+import { getTranslatorFor } from "../../../lib/i18n/translator";
 
 export class DefaultDeliveryAdapter extends DeliveryAdapter {
   public async checkAbility(address: Address): Promise<Delivery> {
@@ -39,16 +40,20 @@ export class DefaultDeliveryAdapter extends DeliveryAdapter {
 }
   
 
+  public async getFreeDeliveryFrom(order?: OrderRecord): Promise<number | null> {
+    // FREE_DELIVERY_FROM = 0 (the default) means there is no free-delivery threshold
+    const freeDeliveryFrom = Number(await Settings.get("FREE_DELIVERY_FROM"));
+    return freeDeliveryFrom > 0 ? freeDeliveryFrom : null;
+  }
+
   public async calculate(order: OrderRecord): Promise<Delivery> {
     const deliveryCost = await Settings.get("DELIVERY_COST");
     const deliveryItem = await Settings.get("DELIVERY_ITEM");
     const deliveryMessage = await Settings.get("DELIVERY_MESSAGE");
-    const freeDeliveryFrom = await Settings.get("FREE_DELIVERY_FROM");
     const minDeliveryAmount = await Settings.get("MIN_DELIVERY_AMOUNT");
     const minDeliveryTimeInMinutes = await Settings.get("MIN_DELIVERY_TIME_IN_MINUTES");
 
-    // FREE_DELIVERY_FROM = 0 (the default) means there is no free-delivery threshold
-    const threshold = Number(freeDeliveryFrom) > 0 ? Number(freeDeliveryFrom) : null;
+    const threshold = await this.getFreeDeliveryFrom(order);
 
     if(order.basketTotal < (minDeliveryAmount || 0)) {
       return  {
@@ -56,7 +61,7 @@ export class DefaultDeliveryAdapter extends DeliveryAdapter {
         deliveryTimeMinutes: minDeliveryTimeInMinutes ?? 60,
         cost: 0,
         item: undefined,
-        message: `Minimum amount not allowed`,
+        message: getTranslatorFor(order.locale)("Minimum order amount: %s").replace("%s", String(minDeliveryAmount)),
         freeDeliveryFrom: threshold
       }
     }

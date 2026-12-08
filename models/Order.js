@@ -1680,6 +1680,10 @@ let Model = {
                             };
                         }
                     }
+                    else {
+                        // no address yet: nothing to calculate, but the cart may show the threshold
+                        delivery.freeDeliveryFrom = await deliveryAdapter.getFreeDeliveryFrom?.(order) ?? null;
+                    }
                 }
                 // Case when the shipping cost cannot be calculated
                 if (softDeliveryCalculation &&

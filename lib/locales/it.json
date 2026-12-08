@@ -3,5 +3,6 @@
   "You have an active payment link for this order. Editing the basket will cancel that payment. Do you want to continue?": "Esiste un link di pagamento attivo per questo ordine. La modifica del carrello annullerà il pagamento. Vuoi continuare?",
   "Cancel payment and edit basket": "Annulla il pagamento e modifica il carrello",
   "Keep payment": "Mantieni il pagamento",
-  "Payment confirmed manually": "Pagamento confermato manualmente"
+  "Payment confirmed manually": "Pagamento confermato manualmente",
+  "Minimum order amount: %s": "Minimum order amount: %s"
 }
