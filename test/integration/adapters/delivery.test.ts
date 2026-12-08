@@ -105,12 +105,15 @@ describe("RMS adapter", function () {
     await Order.check({id: order.id}, customer, false, address);
     order = await Order.findOne(order.id);
     expect(order.deliveryCost).to.equal(50);
+    expect(order.delivery.freeDeliveryFrom).to.equal(null);
 
     // basket 300 is below 301
     await Settings.set("FREE_DELIVERY_FROM", {key: "FREE_DELIVERY_FROM", value: 301});
     await Order.check({id: order.id}, customer, false, address);
     order = await Order.findOne(order.id);
     expect(order.deliveryCost).to.equal(50);
+    // the threshold goes with the delivery so the cart can show "1 left until free delivery"
+    expect(order.delivery.freeDeliveryFrom).to.equal(301);
 
     // basket 300 is exactly the threshold
     await Settings.set("FREE_DELIVERY_FROM", {key: "FREE_DELIVERY_FROM", value: 300});
@@ -118,6 +121,7 @@ describe("RMS adapter", function () {
     order = await Order.findOne(order.id);
     expect(order.deliveryCost).to.equal(0);
     expect(order.delivery.allowed).to.equal(true);
+    expect(order.delivery.freeDeliveryFrom).to.equal(300);
     expect(order.total).to.equal(300);
 
     await Settings.set("FREE_DELIVERY_FROM", {key: "FREE_DELIVERY_FROM", value: 0});

@@ -25,6 +25,12 @@ export interface Delivery {
    * This flag indicates that there was an error not related to business logic. Any error like new Error
    */
   hasError?: boolean
+  /**
+   * Basket sum (order.basketTotal) from which delivery to this address is free.
+   * null/undefined: the adapter has no free-delivery threshold. Shown in the cart as
+   * "N left until free delivery".
+   */
+  freeDeliveryFrom?: number | null
 }
 
 export default abstract class DeliveryAdapter {

@@ -47,24 +47,28 @@ export class DefaultDeliveryAdapter extends DeliveryAdapter {
     const minDeliveryAmount = await Settings.get("MIN_DELIVERY_AMOUNT");
     const minDeliveryTimeInMinutes = await Settings.get("MIN_DELIVERY_TIME_IN_MINUTES");
 
+    // FREE_DELIVERY_FROM = 0 (the default) means there is no free-delivery threshold
+    const threshold = Number(freeDeliveryFrom) > 0 ? Number(freeDeliveryFrom) : null;
+
     if(order.basketTotal < (minDeliveryAmount || 0)) {
       return  {
         allowed:false,
         deliveryTimeMinutes: minDeliveryTimeInMinutes ?? 60,
         cost: 0,
         item: undefined,
-        message: `Minimum amount not allowed`
+        message: `Minimum amount not allowed`,
+        freeDeliveryFrom: threshold
       }
     }
 
-    // FREE_DELIVERY_FROM = 0 (the default) means there is no free-delivery threshold
-    if (freeDeliveryFrom > 0 && order.basketTotal >= freeDeliveryFrom) {
+    if (threshold !== null && order.basketTotal >= threshold) {
       return  {
         allowed: true,
         deliveryTimeMinutes: minDeliveryTimeInMinutes ?? 60,
         cost: 0,
         item: undefined,
-        message: ''
+        message: '',
+        freeDeliveryFrom: threshold
       }
     } else {
       return  {
@@ -72,7 +76,8 @@ export class DefaultDeliveryAdapter extends DeliveryAdapter {
         deliveryTimeMinutes: minDeliveryTimeInMinutes ?? 60,
         cost: deliveryCost ? deliveryCost : 0,
         item: deliveryItem ?? undefined,
-        message: deliveryMessage ?? ''
+        message: deliveryMessage ?? '',
+        freeDeliveryFrom: threshold
       }
     }
   }
