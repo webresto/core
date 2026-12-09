@@ -28,6 +28,7 @@ import { DishRecord } from "./Dish";
 import { placeIsOpen, primaryCookingPoint, toPlaceId } from "../lib/menu/cooking-place";
 import { assignOrderCookingPlace, KITCHEN_LOG } from "../lib/order/kitchen-assignment";
 import { softDeliveryMessage } from "../lib/delivery/soft-delivery";
+import { withRmsDeliveryTime } from "../lib/delivery/rms-time";
 import { coordinateFromAddress } from "../lib/address/coordinate";
 import { isAddressGiven } from "../lib/address/given";
 import { UNLIMITED_BALANCE } from "../lib/menu/dish-place-balance";
@@ -2326,6 +2327,8 @@ let Model = {
             delivery = await deliveryAdapter.calculate(order);
             // What the kitchens a basket was spread over add to the price.
             delivery = await menuAdapter.adjustDelivery(order, delivery);
+            // The time the RMS gives for the address; the kitchen assignment above wrote its coordinate.
+            delivery = await withRmsDeliveryTime(delivery, order.address?.coordinate);
           } catch (error) {
             sails.log.error("deliveryAdapter.calculate error:", error)
             await Order.log({id: order.id}, "error", "core", "countCart: delivery calculation failed", {error: error?.message || error});

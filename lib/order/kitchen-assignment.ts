@@ -7,6 +7,7 @@ import { KitchenResolution } from "../../interfaces/Menu";
 import type { WorkTime } from "@webresto/worktime";
 import { hoursBounds } from "../hours";
 import { getOrderDateLimit } from "./order-timing";
+import { withRmsDeliveryTime } from "../delivery/rms-time";
 
 /**
  * Giving an order its kitchen.
@@ -177,16 +178,18 @@ export async function orderIntervals(order: OrderRecord, now: Date = new Date())
 }
 
 /**
- * The answer about an address alone (`checkDeliveryAbility`): the delivery adapter's terms, and - as checkout will
- * refuse an order no kitchen takes (`NO_KITCHEN`) unless soft calculation hands it to an operator - whether a kitchen
- * takes it: closed now - `kitchenOpensAt`; none within a week - refused.
+ * The answer about an address alone (`checkDeliveryAbility`): the delivery adapter's terms with the time of the RMS
+ * (`withRmsDeliveryTime`), as counting a cart gives them, and - as checkout will refuse an order no kitchen takes
+ * (`NO_KITCHEN`) unless soft calculation hands it to an operator - whether a kitchen takes it: closed now -
+ * `kitchenOpensAt`; none within a week - refused.
  */
 export async function deliveryForAddress(address: OrderAddress): Promise<Delivery> {
-  const delivery = await (await Adapter.get("delivery")).checkAbility(address);
-  if (delivery.allowed === false || (await Settings.get("SOFT_DELIVERY_CALCULATION")) !== false) return delivery;
+  const terms = await (await Adapter.get("delivery")).checkAbility(address);
+  if (terms.allowed === false) return terms;
 
   const coordinate = (await (await Adapter.get("geo")).locate(address)).coordinate;
-  if (!coordinate) return delivery;
+  const delivery = await withRmsDeliveryTime(terms, coordinate);
+  if ((await Settings.get("SOFT_DELIVERY_CALCULATION")) !== false || !coordinate) return delivery;
   const opensAt = await kitchenOpensAt(coordinate, address.city ?? null);
   if (opensAt === undefined) return { ...delivery, allowed: false, message: "No kitchen delivers to this address now" };
   return { ...delivery, kitchenOpensAt: opensAt };

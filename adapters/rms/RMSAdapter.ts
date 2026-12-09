@@ -553,6 +553,15 @@ export default abstract class RMSAdapter {
   }
 
   /**
+   * How long a delivery to this coordinate takes, in minutes, for an RMS that knows it - the one that names the
+   * kitchen of an address usually does. Its answer is the time of the delivery instead of the zone's
+   * (`withRmsDeliveryTime`). Not abstract: `null` - the default - means "ask the zone".
+   */
+  public async deliveryTimeMinutes(context: { coordinate: { lat: number; lon: number } }): Promise<number | null> {
+    return null;
+  }
+
+  /**
    * The receipts of a placed order, asked when the customer opens them (`orderReceipts` of the GraphQL) - not kept on
    * the order: a receipt comes after the payment, sometimes later. Not abstract: an RMS that keeps no receipts has none.
    */
