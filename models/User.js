@@ -154,8 +154,8 @@ let attributes = {
     customData: "json",
     /**
      * The notifications the customer switched off in the profile, by the setting of an event (`setting` of a notification
-     * event: "order-status", "promo", "bonus"): `{ "order-status": false }`. A setting not named, or none at all, is on.
-     * Login codes and the security of the account have no setting: they always go.
+     * event: "promo", "bonus"): `{ "promo": false }`. A setting not named, or none at all, is on. The state of an order,
+     * login codes and the security of the account have no setting: they always go.
      */
     notificationSettings: "json",
 };

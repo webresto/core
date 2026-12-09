@@ -121,10 +121,11 @@ export interface NotificationEventDefinition {
 }
 
 /**
- * The switches of the customer's profile: the notifications of an order's state, of promotions and offers, of bonuses -
- * the three a restaurant system lets its customers turn off.
+ * The switches of the customer's profile: the notifications of promotions and offers, and of bonuses. The state of an
+ * order has none: it is the order the customer made, and it always reaches them - the restaurant system keeps those
+ * notifications mandatory too (its `transactional` ones, 2026-12-09).
  */
-export const NOTIFICATION_SETTINGS = ["order-status", "promo", "bonus"] as const;
+export const NOTIFICATION_SETTINGS = ["promo", "bonus"] as const;
 export type NotificationSetting = (typeof NOTIFICATION_SETTINGS)[number];
 
 /** Whether the customer lets an event reach them: an event without a setting always does; a setting not named is on */
@@ -229,7 +230,6 @@ export class NotificationEventRegistry {
       name: "Order accepted",
       description: "Fires when an order is accepted/created for processing.",
       sourceModule: "core",
-      setting: "order-status",
       contextSchema: { order: CORE_ORDER_SCHEMA, user: CORE_USER_SCHEMA, customer: CORE_CUSTOMER_SCHEMA },
     });
     NotificationEventRegistry.registerEvent({
@@ -237,7 +237,6 @@ export class NotificationEventRegistry {
       name: "Order on the way",
       description: "Fires when an order is dispatched and on the way to the customer.",
       sourceModule: "core",
-      setting: "order-status",
       contextSchema: { order: CORE_ORDER_SCHEMA, user: CORE_USER_SCHEMA, customer: CORE_CUSTOMER_SCHEMA },
     });
     NotificationEventRegistry.registerEvent({
