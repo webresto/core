@@ -15,6 +15,7 @@ const promotion_code_1 = require("../lib/promotion-code");
 const cooking_place_1 = require("../lib/menu/cooking-place");
 const kitchen_assignment_1 = require("../lib/order/kitchen-assignment");
 const soft_delivery_1 = require("../lib/delivery/soft-delivery");
+const rms_time_1 = require("../lib/delivery/rms-time");
 const coordinate_1 = require("../lib/address/coordinate");
 const given_1 = require("../lib/address/given");
 const dish_place_balance_1 = require("../lib/menu/dish-place-balance");
@@ -1973,6 +1974,8 @@ let Model = {
                         delivery = await deliveryAdapter.calculate(order);
                         // What the kitchens a basket was spread over add to the price.
                         delivery = await menuAdapter.adjustDelivery(order, delivery);
+                        // The time the RMS gives for the address; the kitchen assignment above wrote its coordinate.
+                        delivery = await (0, rms_time_1.withRmsDeliveryTime)(delivery, order.address?.coordinate);
                     }
                     catch (error) {
                         sails.log.error("deliveryAdapter.calculate error:", error);

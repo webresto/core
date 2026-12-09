@@ -361,6 +361,40 @@ describe("checkout: delivery", function () {
     });
   });
 
+  describe("the time of the RMS", function () {
+    // an RMS that knows how long it delivers to a coordinate; a stub of the adapter, the installation has none
+    const minutes = { value: null as number | null, asked: [] as Array<{ lat: number; lon: number }> };
+    before(function () {
+      (Adapter as any).instanceRMS = {
+        resolveCookingPlaceRmsId: async () => null,
+        deliveryTimeMinutes: async ({ coordinate }: { coordinate: { lat: number; lon: number } }) => {
+          minutes.asked.push(coordinate);
+          return minutes.value;
+        },
+      };
+    });
+    after(function () {
+      (Adapter as any).instanceRMS = undefined;
+    });
+
+    it("is the time of a delivery instead of the zone's, for a cart and for the address form alike", async function () {
+      minutes.value = 45;
+      const id = await newBasket();
+      await add(id, await dishId("Dish 1"));
+      const order = await deliverTo(id, at(IN_ZONE_1));
+      expect(order.delivery).to.include({ allowed: true, cost: 100, zoneName: "Zone 1", deliveryTimeMinutes: 45 });
+      expect(await deliveryForAddress(at(IN_ZONE_1))).to.include({ allowed: true, deliveryTimeMinutes: 45 });
+      expect(minutes.asked.at(-1)).to.deep.equal(IN_ZONE_1);
+    });
+
+    it("an RMS without a time, and none installed, leave the zone's time", async function () {
+      minutes.value = null;
+      expect(await deliveryForAddress(at(IN_ZONE_1))).to.include({ deliveryTimeMinutes: 30 });
+      (Adapter as any).instanceRMS = undefined;
+      expect(await deliveryForAddress(at(IN_ZONE_1))).to.include({ deliveryTimeMinutes: 30 });
+    });
+  });
+
   it("with soft calculation an order can be had all along: an operator finds a kitchen", async function () {
     const id = await newBasket();
     await add(id, await dishId("Dish 1"));

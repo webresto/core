@@ -103,23 +103,20 @@ describe("Notifications", function () {
       await User.updateOne!({ id: user }).set({ notificationSettings: null });
     });
 
-    it("make nothing of an event the customer switched off, and send it again once switched on", async function () {
+    it("always send the state of an order: it has no switch, a key left by the profile of before turns nothing off", async function () {
       await NotificationTypeRegistry.load();
       const emitted = async () => {
         await NotificationService.emit("order_on_the_way", { recipient: { userId: user }, context: { order: { id: "order-1", shortId: "SHORT1" } } } as any);
         return notifications().count({ user, eventKey: "order_on_the_way" });
       };
 
-      await User.updateOne!({ id: user }).set({ notificationSettings: { "order-status": false } });
-      expect(await emitted()).to.equal(0);
-      // another switch off - this one still goes
-      await User.updateOne!({ id: user }).set({ notificationSettings: { promo: false } });
+      await User.updateOne!({ id: user }).set({ notificationSettings: { "order-status": false, promo: false, bonus: false } });
       expect(await emitted()).to.equal(1);
     });
 
     it("cancel a delayed one the customer switched off after it was made", async function () {
-      const pending = await record({ status: "pending", eventKey: "order_on_the_way", requestedChannels: ["channel-1"] });
-      await User.updateOne!({ id: user }).set({ notificationSettings: { "order-status": false } });
+      const pending = await record({ status: "pending", eventKey: "user_birthday", requestedChannels: ["channel-1"] });
+      await User.updateOne!({ id: user }).set({ notificationSettings: { promo: false } });
 
       await NotificationDispatcher._deliver(pending);
 
@@ -127,12 +124,15 @@ describe("Notifications", function () {
       expect((await reread(pending.id)).status).to.equal("cancelled");
     });
 
-    it("never stop a login code or the security of the account: those events have no switch", function () {
+    it("never stop the state of an order, a login code or the security of the account: those events have no switch", function () {
       const all = { notificationSettings: { "order-status": false, promo: false, bonus: false } };
+      expect(allowedByUser("order_accepted", all)).to.equal(true);
+      expect(allowedByUser("order_on_the_way", all)).to.equal(true);
       expect(allowedByUser("user_otp_requested", all)).to.equal(true);
       expect(allowedByUser("user_primary_phone_changed", all)).to.equal(true);
+      // a switch of the profile still turns its events off
       expect(allowedByUser("user_birthday", all)).to.equal(false);
-      expect(allowedByUser("order_accepted", { notificationSettings: null })).to.equal(true);
+      expect(allowedByUser("user_birthday", { notificationSettings: { bonus: false } })).to.equal(true);
     });
   });
 
