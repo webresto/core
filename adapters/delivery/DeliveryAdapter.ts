@@ -80,4 +80,19 @@ export default abstract class DeliveryAdapter {
 
   public abstract checkAbility(address: OrderAddress): Promise<Delivery>;
 
+  /**
+   * The delivery of a basket that has no address yet.
+   *
+   * An adapter whose price does not depend on the address — one tariff for the
+   * whole city — answers here, and the cart and the checkout show the real cost
+   * before the street is typed. Core marks the answer `preliminary` and
+   * calculates the delivery again once the address is given.
+   *
+   * `null` (the default): the price depends on the address, so there is nothing
+   * to tell before it. Core goes on as without this method.
+   */
+  public async calculateWithoutAddress(_order: OrderRecord): Promise<Delivery | null> {
+    return null;
+  }
+
 }

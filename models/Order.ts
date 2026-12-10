@@ -2311,6 +2311,7 @@ let Model = {
         message: ""
       }
       let softDeliveryCalculation = null;
+      let withoutAddress: Delivery | null = null;
       if (order.serviceType === "delivery") {
 
         // The SOFT_DELIVERY_CALCULATION setting disables strict checking of the delivery address.
@@ -2341,6 +2342,9 @@ let Model = {
               hasError: true
             }
           }
+        } else if (withoutAddress = await deliveryWithoutAddress(order, menuAdapter)) {
+          // No address yet, and the adapter says the address cannot change the price.
+          delivery = withoutAddress;
         } else if (softDeliveryCalculation) {
           // No address yet: a basket built before `FIELDS_FOR_ORDER_INITIALIZATION`
           // asked for one, or switched to delivery after it was built. Soft
@@ -2855,6 +2859,28 @@ declare global {
  * Never throws: notification problems must not break the order flow.
  * The context shape follows CORE_ORDER_SCHEMA in NotificationEventRegistry — keep in sync.
  */
+/**
+ * The delivery of a basket without an address, when the adapter can price one
+ * (`DeliveryAdapter.calculateWithoutAddress`); `null` otherwise, and on a failure —
+ * the basket then goes on as it always did without an address.
+ */
+async function deliveryWithoutAddress(
+  order: OrderRecord,
+  menuAdapter: { adjustDelivery(order: OrderRecord, delivery: Delivery): Promise<Delivery> },
+): Promise<Delivery | null> {
+  try {
+    const deliveryAdapter = await Adapter.get("delivery");
+    const delivery = await deliveryAdapter.calculateWithoutAddress?.(order);
+    if (!delivery) return null;
+    // What the kitchens a basket was spread over add to the price, as with an address.
+    return { ...(await menuAdapter.adjustDelivery(order, delivery)), preliminary: true };
+  } catch (error) {
+    sails.log.error("deliveryAdapter.calculateWithoutAddress error:", error);
+    await Order.log({id: order.id}, "error", "core", "countCart: delivery calculation without an address failed", {error: (error as Error)?.message || error});
+    return null;
+  }
+}
+
 async function emitOrderNotificationEvent(orderId: string, eventKey: string): Promise<void> {
   try {
     const order = await Order.findOne({ id: orderId }).populate("user");

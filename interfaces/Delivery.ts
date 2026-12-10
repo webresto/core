@@ -89,6 +89,11 @@ export interface Delivery {
    */
   notConfigured?: boolean
   /**
+   * Priced before the order has an address (`DeliveryAdapter.calculateWithoutAddress`).
+   * Checkout still asks for the address, and the delivery is calculated again with it.
+   */
+  preliminary?: boolean
+  /**
    * The promised time.
    *
    * Additive and optional: an adapter that only prices
