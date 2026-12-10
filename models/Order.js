@@ -50,22 +50,26 @@ const ORDERED_STATES = ["ORDER", "COOKING", "ON_THE_WAY"];
  */
 const CART_TRIMMED_MESSAGE_CODE = 100;
 /**
- * A product refused to the customer (`addDish`, `setCount`). The storefront tells why by the code, not by the words:
- * GraphQL `errors[].extensions`, which formatError of graphql passes of an error that has them. `DISH_UNAVAILABLE` -
- * the kitchen has none of the dish or fewer pieces than asked, `balance` - the pieces it has (0 - none);
- * `MODIFIERS_UNAVAILABLE` - the options chosen are short. The words are translated: a storefront that does not know
- * the codes shows them as they are.
+ * A refusal the storefront tells by its code, not by its words: GraphQL `errors[].extensions`, which formatError of
+ * graphql passes of an error that has them. The words are translated: a storefront that does not know the code shows
+ * them as they are.
+ */
+function refusal(message, extensions) {
+    return Object.assign(new Error(message), { extensions });
+}
+/**
+ * A product refused to the customer (`addDish`, `setCount`): `DISH_UNAVAILABLE` - the kitchen has none of the dish or
+ * fewer pieces than asked, `balance` - the pieces it has (0 - none); `MODIFIERS_UNAVAILABLE` - the options chosen are
+ * short.
  */
 function productRefusal(code, dish, balance = 0) {
     const name = dish.name ?? String(dish.id);
-    const message = code === "MODIFIERS_UNAVAILABLE"
-        ? sails.__("The options chosen for «%s» ran out", name)
-        : balance > 0
-            ? sails.__("«%s»: the kitchen has only %s pcs. left", name, String(balance))
-            : sails.__("«%s» ran out - it cannot be added", name);
-    return Object.assign(new Error(message), {
-        extensions: code === "DISH_UNAVAILABLE" ? { code, dishId: dish.id, balance } : { code, dishId: dish.id },
-    });
+    if (code === "MODIFIERS_UNAVAILABLE")
+        return refusal(sails.__("The options chosen for «%s» ran out", name), { code, dishId: dish.id });
+    const message = balance > 0
+        ? sails.__("«%s»: the kitchen has only %s pcs. left", name, String(balance))
+        : sails.__("«%s» ran out - it cannot be added", name);
+    return refusal(message, { code, dishId: dish.id, balance });
 }
 let attributes = {
     /** Id  */
@@ -890,11 +894,11 @@ let Model = {
                 };
             }
             if (await Maintenance.getActiveMaintenance() !== undefined)
-                throw `Currently site is off`;
+                throw { code: 31, error: "Currently site is off" };
             if (Order.isOrderedState(order.state))
                 throw `order with orderId ${order.id} in state ${order.state}`;
             if (order.promotionUnorderable === true)
-                throw `Order not possible for order by promotion`;
+                throw { code: 32, error: "Order not possible for order by promotion" };
             //const order: OrderRecord = await Order.findOne(criteria);
             if (order.paid) {
                 sails.log.error("CART > Check > error", order.id, "order is paid");
@@ -2675,7 +2679,9 @@ async function checkCustomerInfo(customer) {
  * The fields `FIELDS_FOR_ORDER_INITIALIZATION` requires before a product goes in.
  *
  * An address is a delivery's requirement, a point is the requirement of the two
- * types where the customer comes to it; each is skipped for the other.
+ * types where the customer comes to it; each is skipped for the other. A field
+ * without a value is refused with the code `ORDER_FIELD_REQUIRED` and the field:
+ * the storefront asks how the order is received and puts the dish in after it.
  */
 async function checkInitializationFields(order) {
     const fields = await Settings.get("FIELDS_FOR_ORDER_INITIALIZATION") ?? [];
@@ -2689,7 +2695,10 @@ async function checkInitializationFields(order) {
             continue;
         // A city alone says whose kitchens to read, not where to deliver.
         if (field === "address" ? !(0, given_1.isAddressGiven)(order.address) : !(0, isValue_1.isValue)(order[field])) {
-            throw new Error(`Cart required field error: ${field} is value [${order[field]}], check FIELDS_FOR_ORDER_INITIALIZATION setting`);
+            const message = field === "address" || field === "pickupPoint"
+                ? sails.__("Choose where to deliver the order or where to pick it up first")
+                : sails.__("Fill in the order before adding dishes");
+            throw refusal(message, { code: "ORDER_FIELD_REQUIRED", field });
         }
     }
 }

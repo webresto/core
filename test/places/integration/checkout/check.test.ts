@@ -194,11 +194,17 @@ describe("Checkout: check and order", function () {
     }).fetch();
 
     try {
-      expect(String(await check(id))).to.contain("site is off");
+      expect(await check(id)).to.deep.equal({ code: 31, error: "Currently site is off" });
       expect(String(await thrown(Order.order({ id })))).to.contain("site is off");
     } finally {
       await Maintenance.destroy({ id: maintenance.id }).fetch();
     }
+  });
+
+  it("refuses a basket a promotion marked as one that cannot be ordered", async function () {
+    const id = await pickupBasket();
+    await Order.update!({ id }, { promotionUnorderable: true }).fetch();
+    expect(await check(id, CUSTOMER, "pickup")).to.deep.equal({ code: 32, error: "Order not possible for order by promotion" });
   });
 
   describe("placing the order", function () {

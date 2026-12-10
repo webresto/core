@@ -1,5 +1,5 @@
 import { expect } from "chai";
-import { resetDatabase } from "../../support/reset";
+import { resetDatabase, withSettings } from "../../support/reset";
 import { lines, newBasket, thrown } from "../../support/storefront";
 
 /**
@@ -140,6 +140,16 @@ describe("Basket", function () {
       expect(order.dishesCount).to.equal(9);
       expect(order.basketTotal).to.equal(5 * 100 + 3 * 50 + (200 + 10));
       expect(order.totalWeight).to.equal(5 * 100 + 3 * 200 + (300 + 5));
+    });
+  });
+
+  it("refuses a product before the field the site asks for first, with its code and the field", async function () {
+    await withSettings({ FIELDS_FOR_ORDER_INITIALIZATION: ["address"] }, async () => {
+      const id = await newBasket({ serviceType: "delivery" });
+      const error = await thrown(add(id, d.dish1));
+      expect(error?.extensions).to.deep.equal({ code: "ORDER_FIELD_REQUIRED", field: "address" });
+      expect(error?.message).to.equal("Choose where to deliver the order or where to pick it up first");
+      expect(await lines(id)).to.deep.equal({});
     });
   });
 
