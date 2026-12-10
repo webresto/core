@@ -66,14 +66,14 @@ describe("Stock", function () {
     return id;
   }
 
-  /** What the device of the order is told when a recount takes `amount` of Dish 2 out of the basket. */
-  const dish2Taken = (orderId: string, amount: number) => ({
+  /** What the device of the order is told when a recount takes `amount` of Dish 2 out of the basket, `left` staying. */
+  const dish2Taken = (orderId: string, amount: number, left: number) => ({
     deviceId: "device-1",
     type: "info",
     title: "The cart has changed",
     message: "Some products are not available here and were removed: Dish 2",
     code: 100,
-    data: { orderId, dishes: [{ id: dish2, name: "Dish 2", amount }] },
+    data: { orderId, dishes: [{ id: dish2, name: "Dish 2", amount, left }] },
   });
 
   it("less left than the line holds: the line is cut to what is left, the device is told", async function () {
@@ -86,7 +86,7 @@ describe("Stock", function () {
     expect(await lines(id)).to.deep.equal({ "Dish 1": 1, "Dish 2": 1 });
     expect(order.message).to.equal("");
     expect(order.basketTotal).to.equal(200);
-    expect(told).to.deep.equal([dish2Taken(id, 1)]);
+    expect(told).to.deep.equal([dish2Taken(id, 1, 1)]);
   });
 
   it("nothing left: the line goes and the customer is told; the kitchen stays", async function () {
@@ -99,7 +99,7 @@ describe("Stock", function () {
     expect(order.message).to.equal("Some products are not available here and were removed: Dish 2");
     expect(order.cookingPoints).to.deep.equal([kitchen1]);
     expect(moved).to.deep.equal([]);
-    expect(told).to.deep.equal([dish2Taken(id, 2)]);
+    expect(told).to.deep.equal([dish2Taken(id, 2, 0)]);
   });
 
   it("a product switched off: the line goes, the device is told", async function () {
@@ -109,7 +109,7 @@ describe("Stock", function () {
     await updateOrder(id, {});
 
     expect(await lines(id)).to.deep.equal({ "Dish 1": 1 });
-    expect(told).to.deep.equal([dish2Taken(id, 2)]);
+    expect(told).to.deep.equal([dish2Taken(id, 2, 0)]);
   });
 
   it("a basket of no device: nobody to tell", async function () {

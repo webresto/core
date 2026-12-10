@@ -85,8 +85,9 @@ export type PaymentBack = {
 const ORDERED_STATES: ReadonlyArray<string> = ["ORDER", "COOKING", "ON_THE_WAY"];
 
 /**
- * `Message.code` of "a recount took products out of the basket": `data` is `{ orderId, dishes: [{ id, name, amount }] }`,
- * `amount` - the pieces taken. Apart from the refusal codes of `check` (1, 2, 5, 15…), which the same field carries.
+ * `Message.code` of "a recount took products out of the basket": `data` is
+ * `{ orderId, dishes: [{ id, name, amount, left }] }`, `amount` - the pieces taken, `left` - the pieces the basket still
+ * has (0 - the product is gone). Apart from the refusal codes of `check` (1, 2, 5, 15…), which the same field carries.
  */
 const CART_TRIMMED_MESSAGE_CODE = 100;
 
@@ -2481,7 +2482,13 @@ let Model = {
       // are for the window of a storefront; one that does not know the code shows the text. A device not listening
       // misses it, the basket is right either way.
       if (lost.size && order.deviceId) {
-        const dishes = [...lost.values()];
+        // `left` - what the customer still has of the product: a line cut short is not a product gone.
+        const dishes = [...lost.values()].map((dish) => ({
+          ...dish,
+          left: orderDishesForPopulate
+            .filter((line) => line.addedBy === "user" && (line.dish as DishRecord)?.id === dish.id)
+            .reduce((sum, line) => sum + (Number(line.amount) || 0), 0),
+        }));
         await emitter.emit("send-message", {
           deviceId: order.deviceId,
           type: "info",
