@@ -84,6 +84,36 @@ export type PaymentBack = {
 
 const ORDERED_STATES: ReadonlyArray<string> = ["ORDER", "COOKING", "ON_THE_WAY"];
 
+/**
+ * `Message.code` of "a recount took products out of the basket": `data` is
+ * `{ orderId, dishes: [{ id, name, amount, left }] }`, `amount` - the pieces taken, `left` - the pieces the basket still
+ * has (0 - the product is gone). Apart from the refusal codes of `check` (1, 2, 5, 15…), which the same field carries.
+ */
+const CART_TRIMMED_MESSAGE_CODE = 100;
+
+/**
+ * A refusal the storefront tells by its code, not by its words: GraphQL `errors[].extensions`, which formatError of
+ * graphql passes of an error that has them. The words are translated: a storefront that does not know the code shows
+ * them as they are.
+ */
+function refusal(message: string, extensions: { code: string } & Record<string, unknown>): Error {
+  return Object.assign(new Error(message), { extensions });
+}
+
+/**
+ * A product refused to the customer (`addDish`, `setCount`): `DISH_UNAVAILABLE` - the kitchen has none of the dish or
+ * fewer pieces than asked, `balance` - the pieces it has (0 - none); `MODIFIERS_UNAVAILABLE` - the options chosen are
+ * short.
+ */
+function productRefusal(code: "DISH_UNAVAILABLE" | "MODIFIERS_UNAVAILABLE", dish: { id?: string; name?: string }, balance = 0): Error {
+  const name = dish.name ?? String(dish.id);
+  if (code === "MODIFIERS_UNAVAILABLE") return refusal(sails.__("The options chosen for «%s» ran out", name), { code, dishId: dish.id });
+  const message = balance > 0
+    ? sails.__("«%s»: the kitchen has only %s pcs. left", name, String(balance))
+    : sails.__("«%s» ran out - it cannot be added", name);
+  return refusal(message, { code, dishId: dish.id, balance });
+}
+
 
 let attributes = {
   /** Id  */
@@ -548,7 +578,7 @@ let Model = {
     // `enable` is another switch and says nothing of it — a sync marks a dish deleted and
     // leaves it switched on, as the hook of a box does to a variant it drops.
     if (dishObj.isDeleted) {
-      throw new Error(`Dish [${dishObj.id}] is deleted`)
+      throw productRefusal("DISH_UNAVAILABLE", dishObj)
     }
 
     // A dish with variants is a wrapper: a basket takes one of its variants, and the price of
@@ -560,7 +590,7 @@ let Model = {
     // A variant is sold while its box is: the box is what the menu shows and what gets switched
     // off or deleted.
     if (dishObj.parentId && !boxSells(await Dish.findOne!({ id: dishObj.parentId }))) {
-      throw new Error(`Dish [${dishObj.id}] is a variant of a dish that is not on sale`)
+      throw productRefusal("DISH_UNAVAILABLE", dishObj)
     }
 
     // The basket reads stock at the point the menu was read at, and asks the same
@@ -619,11 +649,7 @@ let Model = {
     // kitchen at all) stock is unknown and everything is addable.
     if (!availability.available) {
       await emitter.emit.apply(emitter, ["core:order-add-dish-reject-amount", ...arguments]);
-      throw new Error(
-        availability.reason === "PRODUCT_NOT_ENOUGH_AT_PLACE"
-          ? `Not enough dishes with id ${dishObj.id}. Available quantity: ${availability.balance}`
-          : `Dish [${dishObj.id}] is not available at the kitchen serving this order`,
-      );
+      throw productRefusal("DISH_UNAVAILABLE", dishObj, availability.reason === "PRODUCT_NOT_ENOUGH_AT_PLACE" ? availability.balance : 0);
     }
 
     if (dishObj.modifier) {
@@ -631,11 +657,11 @@ let Model = {
     }
 
     if (dishObj.enable === false && addedBy === "user") {
-      throw new Error(`Dish [${dishObj.id}] is disabled`)
+      throw productRefusal("DISH_UNAVAILABLE", dishObj)
     }
 
     if (dishObj.notForSale && addedBy === "user") {
-      throw new Error(`Dish [${dishObj.id}] is not for sale`)
+      throw productRefusal("DISH_UNAVAILABLE", dishObj)
     }
 
     if (process.env.EXPERIMENTAL) {
@@ -682,7 +708,7 @@ let Model = {
       }
       if (await unitsModifiersAllow(modifiers, menuContext, used) < amount) {
         await emitter.emit.apply(emitter, ["core:order-add-dish-reject-amount", ...arguments]);
-        throw new Error(`Modifiers of dish [${dishObj.id}] are not available in this amount at the kitchen serving this order`);
+        throw productRefusal("MODIFIERS_UNAVAILABLE", dishObj);
       }
     }
 
@@ -876,10 +902,11 @@ let Model = {
       );
       if (!_availability.available) {
         await emitter.emit.apply(emitter, ["core:order-set-count-reject-amount", ...arguments]);
-        throw {
-          body: `There is no so mush dishes with id ${dish.id}`,
-          code: 1,
-        };
+        throw productRefusal(
+          "DISH_UNAVAILABLE",
+          { id: productId, name: typeof _dish === "string" ? undefined : _dish?.name },
+          _availability.reason === "PRODUCT_NOT_ENOUGH_AT_PLACE" ? _availability.balance : 0,
+        );
       }
     }
 
@@ -1077,9 +1104,9 @@ let Model = {
         };
       }
 
-      if (await Maintenance.getActiveMaintenance() !== undefined) throw `Currently site is off`
+      if (await Maintenance.getActiveMaintenance() !== undefined) throw { code: 31, error: "Currently site is off" };
       if (Order.isOrderedState(order.state)) throw `order with orderId ${order.id} in state ${order.state}`;
-      if (order.promotionUnorderable === true) throw `Order not possible for order by promotion`;
+      if (order.promotionUnorderable === true) throw { code: 32, error: "Order not possible for order by promotion" };
 
 
       //const order: OrderRecord = await Order.findOne(criteria);
@@ -1919,6 +1946,16 @@ let Model = {
       const droppedProducts: string[] = [];
       /** Those of them whose line moved to another kitchen. */
       const stoppedByNewKitchen: string[] = [];
+      /**
+       * The customer's products this recalculation took away, whole or in part, by product: told to the device of the
+       * order after the count (`send-message` below). A promotion's lines come and go with the promotion and are not the
+       * customer's to be told about.
+       */
+      const lost = new Map<string, { id: string; name: string; amount: number }>();
+      const lose = (line: OrderDishRecord, dish: DishRecord | null, amount: number) => {
+        if (line.addedBy !== "user" || !dish?.id || !(amount > 0)) return;
+        lost.set(dish.id, { id: dish.id, name: dish.name, amount: (lost.get(dish.id)?.amount ?? 0) + amount });
+      };
 
       Order.emitAndLogDetached({id: order.id}, "core:order-before-count", order);
       order.isPromoting = isPromoting;
@@ -1933,6 +1970,8 @@ let Model = {
       const orderDishesForPopulate = [] as OrderDishRecord[]
       let concepts = [];
       for await (let orderDish of orderDishes) {
+        // The product of the line as read, for the customer to be told of it if the line fails below.
+        const lineDish = orderDish.dish && typeof orderDish.dish !== "string" ? orderDish.dish : null;
 
         try {
           if (orderDish.dish && typeof orderDish.dish !== "string") {
@@ -1960,6 +1999,7 @@ let Model = {
             if (dish.enable === false || dish.isDeleted || (dish.parentId && !boxSells(boxes.get(dish.parentId)))) {
               sails.log.warn(`Dish with id ${dish.id} is not on sale and removed from cart.`);
               await Order.log({id: order.id}, "info", "core", "countCart: removed a dish that is not on sale", {orderDishId: orderDish.id, dishId: dish.id, dishName: dish.name});
+              lose(orderDish, dish, orderDish.amount);
               await OrderDish.destroy({ id: orderDish.id }).fetch();
               continue;
             }
@@ -1969,6 +2009,7 @@ let Model = {
             // kitchen ran out of: which variant to take instead is theirs to choose.
             if (dish.variants) {
               droppedProducts.push(dish.name);
+              lose(orderDish, dish, orderDish.amount);
               await OrderDish.destroy!({ id: orderDish.id }).fetch();
               Order.emitAndLogDetached({id: order.id}, "core:orderproduct-change-amount", { ...orderDish, amount: 0 });
               continue;
@@ -1990,6 +2031,7 @@ let Model = {
                 // customer about, whatever took it: another kitchen, another city,
                 // or the same kitchen selling out.
                 droppedProducts.push(dish.name);
+                lose(orderDish, dish, orderDish.amount);
                 // The line's kitchen, not the order's: a route that fell apart
                 // when the customer switched to pickup keeps the order's kitchen
                 // and still moves the line off its stop. `null` is the order's.
@@ -2001,6 +2043,7 @@ let Model = {
                 continue;
               }
               // Cut short to what is left; the line keeps its own event.
+              lose(orderDish, dish, orderDish.amount - left);
               orderDish.amount = left;
               await OrderDish.update({ id: orderDish.id }, { amount: left }).fetch();
               Order.emitAndLogDetached({id: order.id}, "core:orderproduct-change-amount", orderDish);
@@ -2153,6 +2196,7 @@ let Model = {
         } catch (e) {
           sails.log.error("Order > count > iterate orderDish error", e);
           await Order.log({id: order.id}, "error", "core", "countCart: orderDish error", {orderDishId: orderDish.id, error: e?.message || e});
+          lose(orderDish, lineDish, orderDish.amount);
           await OrderDish.destroy({ id: orderDish.id }).fetch();
           uniqueDishes -= 1;
           continue;
@@ -2452,6 +2496,28 @@ let Model = {
       });
 
       Order.emitAndLogDetached({id: order.id}, "core:order-after-count", order);
+
+      // Told to the device of the order whoever ran the recount - the customer, an operator, a kitchen that closed - and
+      // after the basket is saved, so a storefront reading the order then sees it without them. The code and `data`
+      // are for the window of a storefront; one that does not know the code shows the text. A device not listening
+      // misses it, the basket is right either way.
+      if (lost.size && order.deviceId) {
+        // `left` - what the customer still has of the product: a line cut short is not a product gone.
+        const dishes = [...lost.values()].map((dish) => ({
+          ...dish,
+          left: orderDishesForPopulate
+            .filter((line) => line.addedBy === "user" && (line.dish as DishRecord)?.id === dish.id)
+            .reduce((sum, line) => sum + (Number(line.amount) || 0), 0),
+        }));
+        await emitter.emit("send-message", {
+          deviceId: order.deviceId,
+          type: "info",
+          title: sails.__("The cart has changed"),
+          message: sails.__("Some products are not available here and were removed: %s", dishes.map((dish) => dish.name).join(", ")),
+          code: CART_TRIMMED_MESSAGE_CODE,
+          data: { orderId: order.id, dishes },
+        });
+      }
       return order;
     } catch (error) {
       sails.log.error(" error >", error);
@@ -3057,7 +3123,9 @@ async function checkCustomerInfo(customer: Customer) {
  * The fields `FIELDS_FOR_ORDER_INITIALIZATION` requires before a product goes in.
  *
  * An address is a delivery's requirement, a point is the requirement of the two
- * types where the customer comes to it; each is skipped for the other.
+ * types where the customer comes to it; each is skipped for the other. A field
+ * without a value is refused with the code `ORDER_FIELD_REQUIRED` and the field:
+ * the storefront asks how the order is received and puts the dish in after it.
  */
 async function checkInitializationFields(order: OrderRecord) {
   const fields = await Settings.get("FIELDS_FOR_ORDER_INITIALIZATION") ?? [];
@@ -3071,7 +3139,10 @@ async function checkInitializationFields(order: OrderRecord) {
 
     // A city alone says whose kitchens to read, not where to deliver.
     if (field === "address" ? !isAddressGiven(order.address) : !isValue(order[field])) {
-      throw new Error(`Cart required field error: ${field} is value [${order[field]}], check FIELDS_FOR_ORDER_INITIALIZATION setting`);
+      const message = field === "address" || field === "pickupPoint"
+        ? sails.__("Choose where to deliver the order or where to pick it up first")
+        : sails.__("Fill in the order before adding dishes");
+      throw refusal(message, { code: "ORDER_FIELD_REQUIRED", field });
     }
   }
 }

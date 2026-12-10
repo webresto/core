@@ -3,10 +3,12 @@ import { resetDatabase } from "../../support/reset";
 import { add, checkout, deliverTo, lines, newBasket, thrown, updateOrder } from "../../support/storefront";
 
 /**
- * Stock at the basket's kitchen: a line is cut quietly to what is left, a
- * product with nothing left goes and the customer is told, `setCount` counts
- * the whole basket against the stock, checkout's own recount applies a change
- * made just before it, and placing the order spends the kitchen's stock.
+ * Stock at the basket's kitchen: a line is cut to what is left, a product with
+ * nothing left or switched off goes; the device of the order is told of each
+ * (`send-message`, code 100), the basket's `message` names only the products
+ * gone. `setCount` counts the whole basket against the stock, checkout's own
+ * recount applies a change made just before it, and placing the order spends
+ * the kitchen's stock.
  *
  *   City 1: Kitchen 1 in Zone 1, Kitchen 2. Dish 1 is unlimited;
  *   Dish 2 has 2 at Kitchen 1 and 5 at Kitchen 2.
@@ -18,6 +20,7 @@ describe("Stock", function () {
   let dish1: string;
   let dish2: string;
   const moved: unknown[][] = [];
+  const told: unknown[] = [];
 
   before(async function () {
     await resetDatabase();
@@ -33,10 +36,15 @@ describe("Stock", function () {
     emitter.on("core:order-cooking-place-changed", "stock-test", (...args: unknown[]) => {
       moved.push(args);
     });
+    emitter.on("send-message", "stock-test", (message: unknown) => {
+      told.push(message);
+    });
   });
 
   beforeEach(async function () {
     moved.length = 0;
+    told.length = 0;
+    await Dish.update!({ id: dish2 }, { enable: true }).fetch();
     await DishPlace.destroy({}).fetch();
     await setStock(kitchen1, 2);
     await setStock(kitchen2, 5);
@@ -51,15 +59,26 @@ describe("Stock", function () {
 
   /** Two of Dish 2, delivered into Zone 1: at Kitchen 1, which has two. */
   async function twoAtKitchen1(): Promise<string> {
-    const id = await newBasket();
+    const id = await newBasket({ deviceId: "device-1" });
     await add(id, dish1);
     await deliverTo(id, IN_ZONE_1);
     await add(id, dish2, 2);
     return id;
   }
 
-  it("less left than the line holds: the line is cut to what is left, quietly", async function () {
+  /** What the device of the order is told when a recount takes `amount` of Dish 2 out of the basket, `left` staying. */
+  const dish2Taken = (orderId: string, amount: number, left: number) => ({
+    deviceId: "device-1",
+    type: "info",
+    title: "The cart has changed",
+    message: "Some products are not available here and were removed: Dish 2",
+    code: 100,
+    data: { orderId, dishes: [{ id: dish2, name: "Dish 2", amount, left }] },
+  });
+
+  it("less left than the line holds: the line is cut to what is left, the device is told", async function () {
     const id = await twoAtKitchen1();
+    expect(told).to.deep.equal([]);
     await setStock(kitchen1, 1);
 
     const order = await updateOrder(id, {});
@@ -67,6 +86,7 @@ describe("Stock", function () {
     expect(await lines(id)).to.deep.equal({ "Dish 1": 1, "Dish 2": 1 });
     expect(order.message).to.equal("");
     expect(order.basketTotal).to.equal(200);
+    expect(told).to.deep.equal([dish2Taken(id, 1, 1)]);
   });
 
   it("nothing left: the line goes and the customer is told; the kitchen stays", async function () {
@@ -79,6 +99,30 @@ describe("Stock", function () {
     expect(order.message).to.equal("Some products are not available here and were removed: Dish 2");
     expect(order.cookingPoints).to.deep.equal([kitchen1]);
     expect(moved).to.deep.equal([]);
+    expect(told).to.deep.equal([dish2Taken(id, 2, 0)]);
+  });
+
+  it("a product switched off: the line goes, the device is told", async function () {
+    const id = await twoAtKitchen1();
+    await Dish.update!({ id: dish2 }, { enable: false }).fetch();
+
+    await updateOrder(id, {});
+
+    expect(await lines(id)).to.deep.equal({ "Dish 1": 1 });
+    expect(told).to.deep.equal([dish2Taken(id, 2, 0)]);
+  });
+
+  it("a basket of no device: nobody to tell", async function () {
+    const id = await newBasket();
+    await add(id, dish1);
+    await deliverTo(id, IN_ZONE_1);
+    await add(id, dish2, 2);
+    await setStock(kitchen1, 0);
+
+    await updateOrder(id, {});
+
+    expect(await lines(id)).to.deep.equal({ "Dish 1": 1 });
+    expect(told).to.deep.equal([]);
   });
 
   it("a basket emptied that way cannot be checked out", async function () {
@@ -98,7 +142,9 @@ describe("Stock", function () {
     await add(id, dish2);
     const line = { ...(await OrderDish.findOne({ order: id, dish: dish2 })), dish: await Dish.findOne({ id: dish2 }) };
 
-    expect((await thrown(Order.setCount({ id }, line, 3))).code).to.equal(1);
+    const refused = await thrown(Order.setCount({ id }, line, 3));
+    expect(refused.extensions).to.deep.equal({ code: "DISH_UNAVAILABLE", dishId: dish2, balance: 2 });
+    expect(refused.message).to.equal("«Dish 2»: the kitchen has only 2 pcs. left");
     await Order.setCount({ id }, line, 2);
     expect(await lines(id)).to.deep.equal({ "Dish 1": 1, "Dish 2": 2 });
   });

@@ -192,10 +192,10 @@ describe("Checkout: switching the service type", function () {
       const id = await atKitchen1();
       await pickUpAt(id, k.kitchen2);
 
-      expect(await thrown(addDish5(id, d.modifier1, 1))).to.be.instanceOf(Error);
+      expect((await thrown(addDish5(id, d.modifier1, 1)))?.extensions).to.deep.equal({ code: "MODIFIERS_UNAVAILABLE", dishId: d.dish5 });
       await addDish5(id, d.modifier2, 2);
       // One more unit would take four of the three.
-      expect(await thrown(addDish5(id, d.modifier2, 2))).to.be.instanceOf(Error);
+      expect((await thrown(addDish5(id, d.modifier2, 2)))?.extensions).to.deep.equal({ code: "MODIFIERS_UNAVAILABLE", dishId: d.dish5 });
       expect(await lines(id)).to.deep.equal({ "Dish 1": 1, "Dish 5": 1 });
     });
 

@@ -1,5 +1,5 @@
 import { expect } from "chai";
-import { resetDatabase } from "../../support/reset";
+import { resetDatabase, withSettings } from "../../support/reset";
 import { lines, newBasket, thrown } from "../../support/storefront";
 
 /**
@@ -143,6 +143,16 @@ describe("Basket", function () {
     });
   });
 
+  it("refuses a product before the field the site asks for first, with its code and the field", async function () {
+    await withSettings({ FIELDS_FOR_ORDER_INITIALIZATION: ["address"] }, async () => {
+      const id = await newBasket({ serviceType: "delivery" });
+      const error = await thrown(add(id, d.dish1));
+      expect(error?.extensions).to.deep.equal({ code: "ORDER_FIELD_REQUIRED", field: "address" });
+      expect(error?.message).to.equal("Choose where to deliver the order or where to pick it up first");
+      expect(await lines(id)).to.deep.equal({});
+    });
+  });
+
   describe("a dish that is not on sale any more", function () {
     const own = async (name: string): Promise<any> => Dish.create!({ name, price: 100, enable: true }).fetch();
 
@@ -153,7 +163,7 @@ describe("Basket", function () {
 
       for (const addedBy of ["user", "promotion"] as const) {
         const error = await thrown(Order.addDish({ id }, dish4.id, 1, [], "", addedBy));
-        expect(String(error?.message), addedBy).to.contain("is deleted");
+        expect(error?.extensions, addedBy).to.deep.equal({ code: "DISH_UNAVAILABLE", dishId: dish4.id, balance: 0 });
       }
       expect(await lines(id)).to.deep.equal({});
     });
