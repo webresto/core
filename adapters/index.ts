@@ -12,6 +12,13 @@ import { DefaultDeliveryAdapter } from "./delivery/default/defaultDelivery";
 import { PromotionAdapter } from "./promotion/default/promotionAdapter";
 export { default as SalesChannelAdapter } from "./sales-channel/SalesChannelAdapter";
 export type { SalesChannelStatusResult, SalesChannelReadiness, InitSalesChannelAdapter } from "./sales-channel/SalesChannelAdapter";
+// The base class of an auth module, reachable the same way as on 2.8: `require("@webresto/core/adapters").AuthAdapter`
+// (telegram_auth_provider >= 2.0). The direct path `adapters/auth/AuthAdapter` keeps working.
+export { default as AuthAdapter } from "./auth/AuthAdapter";
+export type {
+  AuthFlowKind, PhoneProofMode, SecretOrigin, StepType, Offer, InitAuthAdapter, NormalizedProfile,
+  StartResult, AuthCompleteInput, WebhookMeta, Signal, StartContext,
+} from "./auth/AuthAdapter";
 // import DiscountAdapter from "./discount/AbstractDiscountAdapter";
 const WEBRESTO_MODULES_PATH = process.env.WEBRESTO_MODULES_PATH === undefined ? "@webresto" : process.env.WEBRESTO_MODULES_PATH;
 
