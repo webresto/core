@@ -142,7 +142,9 @@ describe("Stock", function () {
     await add(id, dish2);
     const line = { ...(await OrderDish.findOne({ order: id, dish: dish2 })), dish: await Dish.findOne({ id: dish2 }) };
 
-    expect((await thrown(Order.setCount({ id }, line, 3))).code).to.equal(1);
+    const refused = await thrown(Order.setCount({ id }, line, 3));
+    expect(refused.extensions).to.deep.equal({ code: "DISH_UNAVAILABLE", dishId: dish2, balance: 2 });
+    expect(refused.message).to.equal("«Dish 2»: the kitchen has only 2 pcs. left");
     await Order.setCount({ id }, line, 2);
     expect(await lines(id)).to.deep.equal({ "Dish 1": 1, "Dish 2": 2 });
   });

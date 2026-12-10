@@ -80,7 +80,7 @@ describe("Basket before a kitchen", function () {
     await add(id, d.dish4, 5);
     expect(await lines(id)).to.deep.equal({ "Dish 1": 1, "Dish 2": 1, "Dish 4": 5 });
     // Kitchen 2's five are the ceiling, and the five in the basket count.
-    expect((await thrown(add(id, d.dish4))).message).to.contain("Available quantity: 5");
+    expect((await thrown(add(id, d.dish4))).extensions).to.deep.equal({ code: "DISH_UNAVAILABLE", dishId: d.dish4, balance: 5 });
     expect((await Order.findOne({ id })).cookingPoints).to.deep.equal([]);
   });
 

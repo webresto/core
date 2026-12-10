@@ -37,6 +37,9 @@ describe("Basket: a dish with variants", function () {
     (await OrderDish.find!({ where: { order: id }, sort: "id ASC" }))
       .map((line: any) => ({ dish: line.dish, parentDish: line.parentDish, amount: line.amount, itemPrice: line.itemPrice }));
   const refusal = async (id: string, dish: string) => String((await thrown(add(id, dish)))?.message);
+  // what the storefront is told of a variant it cannot have: none of it
+  const unavailable = async (id: string, dish: string) => (await thrown(add(id, dish)))?.extensions;
+  const none = (dish: string) => ({ code: "DISH_UNAVAILABLE", dishId: dish, balance: 0 });
 
   it("refuses the box: what is sold is one of its variants", async function () {
     const id = await newBasket();
@@ -71,7 +74,7 @@ describe("Basket: a dish with variants", function () {
     await DishPlace.create!({ dish: large, place: kitchen1, localBalance: 0 }).fetch();
     const id = await newBasket();
 
-    expect(await refusal(id, large)).to.contain("not available");
+    expect(await unavailable(id, large)).to.deep.equal(none(large));
     await add(id, small);
     expect(await lines(id)).to.deep.equal({ "Dish 1, 20 cm": 1 });
   });
@@ -80,11 +83,11 @@ describe("Basket: a dish with variants", function () {
     const id = await newBasket();
 
     await Dish.update!({ id: box }, { enable: false }).fetch();
-    expect(await refusal(id, small)).to.contain("not on sale");
+    expect(await unavailable(id, small)).to.deep.equal(none(small));
 
     // Without `fetch` no hook runs: the box is deleted, its variants are as they were.
     await Dish.update!({ id: box }, { enable: true, isDeleted: true });
-    expect(await refusal(id, small)).to.contain("not on sale");
+    expect(await unavailable(id, small)).to.deep.equal(none(small));
     expect(await lines(id)).to.deep.equal({});
   });
 
@@ -92,10 +95,10 @@ describe("Basket: a dish with variants", function () {
     const id = await newBasket();
 
     await Dish.update!({ id: box }, { isDeleted: true }).fetch();
-    expect(await refusal(id, small)).to.contain("is deleted");
+    expect(await unavailable(id, small)).to.deep.equal(none(small));
 
     await Dish.destroy!({ id: box }).fetch();
-    expect(await refusal(id, large)).to.contain("is deleted");
+    expect(await unavailable(id, large)).to.deep.equal(none(large));
     expect(await lines(id)).to.deep.equal({});
   });
 
@@ -108,7 +111,7 @@ describe("Basket: a dish with variants", function () {
     const kept = stored.variants.mappings.filter((mapping: any) => mapping.rel !== large);
     await Dish.update!({ id: box }, { variants: { ...stored.variants, mappings: kept } } as any).fetch();
 
-    expect(await refusal(id, large)).to.contain("is deleted");
+    expect(await unavailable(id, large)).to.deep.equal(none(large));
     await Order.countCart({ id });
     expect(await lines(id)).to.deep.equal({ "Dish 1, 20 cm": 1 });
   });

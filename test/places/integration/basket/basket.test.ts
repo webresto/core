@@ -153,7 +153,7 @@ describe("Basket", function () {
 
       for (const addedBy of ["user", "promotion"] as const) {
         const error = await thrown(Order.addDish({ id }, dish4.id, 1, [], "", addedBy));
-        expect(String(error?.message), addedBy).to.contain("is deleted");
+        expect(error?.extensions, addedBy).to.deep.equal({ code: "DISH_UNAVAILABLE", dishId: dish4.id, balance: 0 });
       }
       expect(await lines(id)).to.deep.equal({});
     });

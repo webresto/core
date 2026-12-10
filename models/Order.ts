@@ -91,6 +91,26 @@ const ORDERED_STATES: ReadonlyArray<string> = ["ORDER", "COOKING", "ON_THE_WAY"]
  */
 const CART_TRIMMED_MESSAGE_CODE = 100;
 
+/**
+ * A product refused to the customer (`addDish`, `setCount`). The storefront tells why by the code, not by the words:
+ * GraphQL `errors[].extensions`, which formatError of graphql passes of an error that has them. `DISH_UNAVAILABLE` -
+ * the kitchen has none of the dish or fewer pieces than asked, `balance` - the pieces it has (0 - none);
+ * `MODIFIERS_UNAVAILABLE` - the options chosen are short. The words are translated: a storefront that does not know
+ * the codes shows them as they are.
+ */
+function productRefusal(code: "DISH_UNAVAILABLE" | "MODIFIERS_UNAVAILABLE", dish: { id?: string; name?: string }, balance = 0): Error {
+  const name = dish.name ?? String(dish.id);
+  const message =
+    code === "MODIFIERS_UNAVAILABLE"
+      ? sails.__("The options chosen for «%s» ran out", name)
+      : balance > 0
+        ? sails.__("«%s»: the kitchen has only %s pcs. left", name, String(balance))
+        : sails.__("«%s» ran out - it cannot be added", name);
+  return Object.assign(new Error(message), {
+    extensions: code === "DISH_UNAVAILABLE" ? { code, dishId: dish.id, balance } : { code, dishId: dish.id },
+  });
+}
+
 
 let attributes = {
   /** Id  */
@@ -555,7 +575,7 @@ let Model = {
     // `enable` is another switch and says nothing of it — a sync marks a dish deleted and
     // leaves it switched on, as the hook of a box does to a variant it drops.
     if (dishObj.isDeleted) {
-      throw new Error(`Dish [${dishObj.id}] is deleted`)
+      throw productRefusal("DISH_UNAVAILABLE", dishObj)
     }
 
     // A dish with variants is a wrapper: a basket takes one of its variants, and the price of
@@ -567,7 +587,7 @@ let Model = {
     // A variant is sold while its box is: the box is what the menu shows and what gets switched
     // off or deleted.
     if (dishObj.parentId && !boxSells(await Dish.findOne!({ id: dishObj.parentId }))) {
-      throw new Error(`Dish [${dishObj.id}] is a variant of a dish that is not on sale`)
+      throw productRefusal("DISH_UNAVAILABLE", dishObj)
     }
 
     // The basket reads stock at the point the menu was read at, and asks the same
@@ -626,11 +646,7 @@ let Model = {
     // kitchen at all) stock is unknown and everything is addable.
     if (!availability.available) {
       await emitter.emit.apply(emitter, ["core:order-add-dish-reject-amount", ...arguments]);
-      throw new Error(
-        availability.reason === "PRODUCT_NOT_ENOUGH_AT_PLACE"
-          ? `Not enough dishes with id ${dishObj.id}. Available quantity: ${availability.balance}`
-          : `Dish [${dishObj.id}] is not available at the kitchen serving this order`,
-      );
+      throw productRefusal("DISH_UNAVAILABLE", dishObj, availability.reason === "PRODUCT_NOT_ENOUGH_AT_PLACE" ? availability.balance : 0);
     }
 
     if (dishObj.modifier) {
@@ -638,11 +654,11 @@ let Model = {
     }
 
     if (dishObj.enable === false && addedBy === "user") {
-      throw new Error(`Dish [${dishObj.id}] is disabled`)
+      throw productRefusal("DISH_UNAVAILABLE", dishObj)
     }
 
     if (dishObj.notForSale && addedBy === "user") {
-      throw new Error(`Dish [${dishObj.id}] is not for sale`)
+      throw productRefusal("DISH_UNAVAILABLE", dishObj)
     }
 
     if (process.env.EXPERIMENTAL) {
@@ -689,7 +705,7 @@ let Model = {
       }
       if (await unitsModifiersAllow(modifiers, menuContext, used) < amount) {
         await emitter.emit.apply(emitter, ["core:order-add-dish-reject-amount", ...arguments]);
-        throw new Error(`Modifiers of dish [${dishObj.id}] are not available in this amount at the kitchen serving this order`);
+        throw productRefusal("MODIFIERS_UNAVAILABLE", dishObj);
       }
     }
 
@@ -883,10 +899,11 @@ let Model = {
       );
       if (!_availability.available) {
         await emitter.emit.apply(emitter, ["core:order-set-count-reject-amount", ...arguments]);
-        throw {
-          body: `There is no so mush dishes with id ${dish.id}`,
-          code: 1,
-        };
+        throw productRefusal(
+          "DISH_UNAVAILABLE",
+          { id: productId, name: typeof _dish === "string" ? undefined : _dish?.name },
+          _availability.reason === "PRODUCT_NOT_ENOUGH_AT_PLACE" ? _availability.balance : 0,
+        );
       }
     }
 
