@@ -5,6 +5,7 @@ import { Delivery, DeliveryCoordinate, PlaceCandidate } from "../../../interface
 import { applyZone, describeZone, matchZone, unmatchedZone } from "./zone-calculation";
 import { getServingZones } from "./zone-cache";
 import { findZoneForCoordinate, nearestPlaceInZone } from "./zone-match";
+import { DeliveryZoneRecord } from "../../../models/DeliveryZone";
 
 /**
  * The delivery adapter core ships: zones drawn by hand or imported from a map.
@@ -37,6 +38,32 @@ export class DefaultDeliveryAdapter extends DeliveryAdapter {
     }
 
     return await unmatchedZone(match);
+  }
+
+  /**
+   * A basket without an address is priced when the address could not change the
+   * price: every serving zone has the same terms (one zone is the usual case).
+   * Zones with different terms wait for the address; no zones at all, too — that
+   * is told once an address is given, not before.
+   */
+  public async calculateWithoutAddress(order: OrderRecord): Promise<Delivery | null> {
+    const zones = await getServingZones();
+    if (!zones.length) return null;
+
+    const [first, ...rest] = zones;
+    if (rest.some((zone) => !sameTariff(zone, first))) return null;
+
+    const delivery = await applyZone(first, order.basketTotal ?? 0, [`no address: ${zones.length} zone(s), one tariff`]);
+    if (rest.length) {
+      // Several zones: none of them is the one this basket is in yet.
+      delete delivery.zoneId;
+      delete delivery.zoneName;
+      delete delivery.zoneDescription;
+      if (rest.some((zone) => (zone.minDeliveryTime ?? null) !== (first.minDeliveryTime ?? null))) {
+        delivery.deliveryTimeMinutes = null;
+      }
+    }
+    return delivery;
   }
 
   /**
@@ -73,4 +100,15 @@ export class DefaultDeliveryAdapter extends DeliveryAdapter {
     diagnostics.push(`${placeId} via zone ${zone.id}`);
     return placeId;
   }
+}
+
+/** What a basket pays in the zone: the same in both zones means the address cannot change it. */
+function sameTariff(a: DeliveryZoneRecord, b: DeliveryZoneRecord): boolean {
+  // `0` and an unset value mean the same, as in `zoneTerms`.
+  const positive = (value: number | null | undefined) => (value && value > 0 ? value : null);
+  return (a.deliveryItem || null) === (b.deliveryItem || null)
+    && (a.deliveryItem ? true : (a.deliveryCost ?? 0) === (b.deliveryCost ?? 0))
+    && positive(a.minOrderTotal) === positive(b.minOrderTotal)
+    && positive(a.freeDeliveryFrom) === positive(b.freeDeliveryFrom)
+    && (a.deliveryMessage || null) === (b.deliveryMessage || null);
 }
