@@ -84,6 +84,12 @@ export type PaymentBack = {
 
 const ORDERED_STATES: ReadonlyArray<string> = ["ORDER", "COOKING", "ON_THE_WAY"];
 
+/**
+ * `Message.code` of "a recount took products out of the basket": `data` is `{ orderId, dishes: [{ id, name, amount }] }`,
+ * `amount` - the pieces taken. Apart from the refusal codes of `check` (1, 2, 5, 15…), which the same field carries.
+ */
+const CART_TRIMMED_MESSAGE_CODE = 100;
+
 
 let attributes = {
   /** Id  */
@@ -1919,6 +1925,16 @@ let Model = {
       const droppedProducts: string[] = [];
       /** Those of them whose line moved to another kitchen. */
       const stoppedByNewKitchen: string[] = [];
+      /**
+       * The customer's products this recalculation took away, whole or in part, by product: told to the device of the
+       * order after the count (`send-message` below). A promotion's lines come and go with the promotion and are not the
+       * customer's to be told about.
+       */
+      const lost = new Map<string, { id: string; name: string; amount: number }>();
+      const lose = (line: OrderDishRecord, dish: DishRecord | null, amount: number) => {
+        if (line.addedBy !== "user" || !dish?.id || !(amount > 0)) return;
+        lost.set(dish.id, { id: dish.id, name: dish.name, amount: (lost.get(dish.id)?.amount ?? 0) + amount });
+      };
 
       Order.emitAndLogDetached({id: order.id}, "core:order-before-count", order);
       order.isPromoting = isPromoting;
@@ -1933,6 +1949,8 @@ let Model = {
       const orderDishesForPopulate = [] as OrderDishRecord[]
       let concepts = [];
       for await (let orderDish of orderDishes) {
+        // The product of the line as read, for the customer to be told of it if the line fails below.
+        const lineDish = orderDish.dish && typeof orderDish.dish !== "string" ? orderDish.dish : null;
 
         try {
           if (orderDish.dish && typeof orderDish.dish !== "string") {
@@ -1960,6 +1978,7 @@ let Model = {
             if (dish.enable === false || dish.isDeleted || (dish.parentId && !boxSells(boxes.get(dish.parentId)))) {
               sails.log.warn(`Dish with id ${dish.id} is not on sale and removed from cart.`);
               await Order.log({id: order.id}, "info", "core", "countCart: removed a dish that is not on sale", {orderDishId: orderDish.id, dishId: dish.id, dishName: dish.name});
+              lose(orderDish, dish, orderDish.amount);
               await OrderDish.destroy({ id: orderDish.id }).fetch();
               continue;
             }
@@ -1969,6 +1988,7 @@ let Model = {
             // kitchen ran out of: which variant to take instead is theirs to choose.
             if (dish.variants) {
               droppedProducts.push(dish.name);
+              lose(orderDish, dish, orderDish.amount);
               await OrderDish.destroy!({ id: orderDish.id }).fetch();
               Order.emitAndLogDetached({id: order.id}, "core:orderproduct-change-amount", { ...orderDish, amount: 0 });
               continue;
@@ -1990,6 +2010,7 @@ let Model = {
                 // customer about, whatever took it: another kitchen, another city,
                 // or the same kitchen selling out.
                 droppedProducts.push(dish.name);
+                lose(orderDish, dish, orderDish.amount);
                 // The line's kitchen, not the order's: a route that fell apart
                 // when the customer switched to pickup keeps the order's kitchen
                 // and still moves the line off its stop. `null` is the order's.
@@ -2001,6 +2022,7 @@ let Model = {
                 continue;
               }
               // Cut short to what is left; the line keeps its own event.
+              lose(orderDish, dish, orderDish.amount - left);
               orderDish.amount = left;
               await OrderDish.update({ id: orderDish.id }, { amount: left }).fetch();
               Order.emitAndLogDetached({id: order.id}, "core:orderproduct-change-amount", orderDish);
@@ -2153,6 +2175,7 @@ let Model = {
         } catch (e) {
           sails.log.error("Order > count > iterate orderDish error", e);
           await Order.log({id: order.id}, "error", "core", "countCart: orderDish error", {orderDishId: orderDish.id, error: e?.message || e});
+          lose(orderDish, lineDish, orderDish.amount);
           await OrderDish.destroy({ id: orderDish.id }).fetch();
           uniqueDishes -= 1;
           continue;
@@ -2452,6 +2475,22 @@ let Model = {
       });
 
       Order.emitAndLogDetached({id: order.id}, "core:order-after-count", order);
+
+      // Told to the device of the order whoever ran the recount - the customer, an operator, a kitchen that closed - and
+      // after the basket is saved, so a storefront reading the order then sees it without them. The code and `data`
+      // are for the window of a storefront; one that does not know the code shows the text. A device not listening
+      // misses it, the basket is right either way.
+      if (lost.size && order.deviceId) {
+        const dishes = [...lost.values()];
+        await emitter.emit("send-message", {
+          deviceId: order.deviceId,
+          type: "info",
+          title: sails.__("The cart has changed"),
+          message: sails.__("Some products are not available here and were removed: %s", dishes.map((dish) => dish.name).join(", ")),
+          code: CART_TRIMMED_MESSAGE_CODE,
+          data: { orderId: order.id, dishes },
+        });
+      }
       return order;
     } catch (error) {
       sails.log.error(" error >", error);

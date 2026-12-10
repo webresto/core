@@ -131,8 +131,11 @@ declare global {
     "core:settings-changed": [SettingsRecord]
     "dialog-box:new": [DialogBox]
     "dialog-box:answer-received": [string, string]
-    /** A message to a device: the storefront gets it by the subscription `message` (graphql) and shows it as a toast. */
-    "send-message": [{ deviceId: string; type: string; title: string; message?: string }]
+    /**
+     * A message to a device: the storefront gets it by the subscription `message` (graphql) and shows it as a toast.
+     * `code` and `data` - for a storefront that knows the code (countCart: the products it took out of the basket).
+     */
+    "send-message": [{ deviceId: string; type: string; title: string; message?: string; code?: number; data?: unknown }]
     "core:order-dish-changed": [OrderDishRecord],
     "core:add-product-before-write": [OrderRecord, DishRecord]
     "promotion-process:debug": [number, OrderRecord, PromotionRecord, any],
