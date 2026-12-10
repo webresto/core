@@ -10,6 +10,7 @@ import { registerOrderTools } from './order';
 import { registerNotificationTools } from './notifications';
 import { registerPromotionsTools } from './promotions';
 import { registerSalesChannelsTools } from './sales-channels';
+import { registerAuthTools } from './auth';
 
 declare const mcp: any;
 
@@ -31,6 +32,7 @@ const CORE_GROUPS: Array<{ name: string; description: string }> = [
     { name: 'notifications',  description: 'Manage push/admin notifications: list, send, configure channels.' },
     { name: 'promotions',     description: 'Manage promotions and discounts: list, get, create and update.' },
     { name: 'sales-channels', description: 'Manage sales channels: list, get, create and update channels.' },
+    { name: 'auth',           description: 'Sign-in methods (telegram, max, sms, phone OTP): list, enable/disable and order them, run a healthcheck.' },
 ];
 
 export function registerCoreMcpTools() {
@@ -52,4 +54,5 @@ export function registerCoreMcpTools() {
     registerNotificationTools();
     registerPromotionsTools();
     registerSalesChannelsTools();
+    registerAuthTools();
 }
