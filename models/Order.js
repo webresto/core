@@ -1681,8 +1681,22 @@ let Model = {
                         }
                     }
                     else {
-                        // no address yet: nothing to calculate, but the cart may show the threshold
-                        delivery.freeDeliveryFrom = await deliveryAdapter.getFreeDeliveryFrom?.(order) ?? null;
+                        // No address yet. An adapter whose price does not depend on the address prices the
+                        // cart already (calculateWithoutAddress); the others give only the free-delivery threshold.
+                        let withoutAddress = null;
+                        try {
+                            withoutAddress = await deliveryAdapter.calculateWithoutAddress?.(order) ?? null;
+                        }
+                        catch (error) {
+                            sails.log.error("deliveryAdapter.calculateWithoutAddress error:", error);
+                            await Order.log({ id: order.id }, "error", "core", "countCart: delivery calculation without an address failed", { error: error?.message || error });
+                        }
+                        if (withoutAddress) {
+                            delivery = { ...withoutAddress, preliminary: true };
+                        }
+                        else {
+                            delivery.freeDeliveryFrom = await deliveryAdapter.getFreeDeliveryFrom?.(order) ?? null;
+                        }
                     }
                 }
                 // Case when the shipping cost cannot be calculated

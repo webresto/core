@@ -1,7 +1,8 @@
 /// <reference path="./../../../index.ts" />
 import path = require("path");
 import { TestRMS } from "../../mocks/adapter/RMS";
-import { Adapter } from "../../../adapters";
+import { Adapter, Delivery } from "../../../adapters";
+import DeliveryAdapter from "../../../adapters/delivery/DeliveryAdapter";
 import { expect } from "chai";
 import { address, customer } from "../../mocks/customer";
 import dishGenerator from "../../generators/dish.generator";
@@ -127,23 +128,77 @@ describe("RMS adapter", function () {
     await Settings.set("FREE_DELIVERY_FROM", {key: "FREE_DELIVERY_FROM", value: 0});
     await Settings.set("DELIVERY_COST", {key: "DELIVERY_COST", value: 0});
   });
-  it("cart without an address: the threshold is already known", async () => {
+  it("cart without an address: the default adapter prices the delivery already", async () => {
     const dish = await Dish.createOrUpdate(dishGenerator({ name: "no address threshold dish", price: 100, concept: undefined }));
+    await Settings.set("DELIVERY_ITEM", {key: "DELIVERY_ITEM", value: ""});
+    await Settings.set("DELIVERY_MESSAGE", {key: "DELIVERY_MESSAGE", value: ""});
+    await Settings.set("DELIVERY_COST", {key: "DELIVERY_COST", value: 170});
+    await Settings.set("MIN_DELIVERY_AMOUNT", {key: "MIN_DELIVERY_AMOUNT", value: 600});
     await Settings.set("FREE_DELIVERY_FROM", {key: "FREE_DELIVERY_FROM", value: 1000});
 
     let order = await Order.create({id: "test-threshold-without-address"}).fetch();
     await Order.addDish({id: order.id}, dish, 3, [], "", "user");
-    await Order.updateOne({id: order.id}).set({selfService: false});
+    await Order.updateOne({id: order.id}).set({selfService: false, address: null});
+
+    // 300: below the minimum order
     await Order.countCart({id: order.id});
     order = await Order.findOne(order.id);
-    expect(order.delivery.freeDeliveryFrom).to.equal(1000);
+    expect(order.delivery.preliminary).to.equal(true);
     expect(order.delivery.allowed).to.equal(false);
+    expect(order.delivery.message).to.contain("600");
+    expect(order.delivery.freeDeliveryFrom).to.equal(1000);
     expect(order.deliveryCost).to.equal(0);
 
-    await Settings.set("FREE_DELIVERY_FROM", {key: "FREE_DELIVERY_FROM", value: 0});
+    // 700: the flat cost goes into the total without an address
+    await Order.addDish({id: order.id}, dish, 4, [], "", "user");
+    order = await Order.findOne(order.id);
+    expect(order.basketTotal).to.equal(700);
+    expect(order.delivery.preliminary).to.equal(true);
+    expect(order.delivery.allowed).to.equal(true);
+    expect(order.deliveryCost).to.equal(170);
+    expect(order.total).to.equal(870);
+
+    // 1000: free
+    await Order.addDish({id: order.id}, dish, 3, [], "", "user");
+    order = await Order.findOne(order.id);
+    expect(order.deliveryCost).to.equal(0);
+    expect(order.delivery.allowed).to.equal(true);
+    expect(order.total).to.equal(1000);
+
+    // self service: no delivery
+    await Order.updateOne({id: order.id}).set({selfService: true});
     await Order.countCart({id: order.id});
     order = await Order.findOne(order.id);
-    expect(order.delivery.freeDeliveryFrom).to.equal(null);
+    expect(order.delivery).to.equal(null);
+    expect(order.deliveryCost).to.equal(0);
+
+    await Settings.set("DELIVERY_COST", {key: "DELIVERY_COST", value: 0});
+    await Settings.set("MIN_DELIVERY_AMOUNT", {key: "MIN_DELIVERY_AMOUNT", value: 0});
+    await Settings.set("FREE_DELIVERY_FROM", {key: "FREE_DELIVERY_FROM", value: 0});
+  });
+
+  it("cart without an address: an adapter that prices by address gives only the threshold", async () => {
+    class ByAddressAdapter extends DeliveryAdapter {
+      async calculate(): Promise<any> { throw new Error("must not be called without an address"); }
+      async checkAbility(): Promise<any> { return null; }
+      async getFreeDeliveryFrom() { return 1500; }
+    }
+    const original = Delivery.instanceDeliveryAdapter;
+    Delivery.instanceDeliveryAdapter = new ByAddressAdapter();
+    try {
+      const dish = await Dish.createOrUpdate(dishGenerator({ name: "by address adapter dish", price: 100, concept: undefined }));
+      let order = await Order.create({id: "test-by-address-adapter"}).fetch();
+      await Order.addDish({id: order.id}, dish, 3, [], "", "user");
+      await Order.updateOne({id: order.id}).set({selfService: false, address: null});
+      await Order.countCart({id: order.id});
+      order = await Order.findOne(order.id);
+      expect(order.delivery.preliminary).to.equal(undefined);
+      expect(order.delivery.allowed).to.equal(false);
+      expect(order.delivery.freeDeliveryFrom).to.equal(1500);
+      expect(order.deliveryCost).to.equal(0);
+    } finally {
+      Delivery.instanceDeliveryAdapter = original;
+    }
   });
 
   it("cart address without a city: countCart takes CITY and calculates the delivery in the cart", async () => {

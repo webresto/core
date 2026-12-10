@@ -32,6 +32,11 @@ export interface Delivery {
    * "N left until free delivery".
    */
   freeDeliveryFrom?: number | null
+  /**
+   * Calculated before the address is known (see calculateWithoutAddress).
+   * The checkout still asks for the address, and the price is calculated again with it.
+   */
+  preliminary?: boolean
 }
 
 export default abstract class DeliveryAdapter {
@@ -67,6 +72,21 @@ export default abstract class DeliveryAdapter {
    * delivery". null: depends on the address (the default).
    */
   public async getFreeDeliveryFrom(order: OrderRecord): Promise<number | null> {
+    return null;
+  }
+
+  /**
+   * The delivery of a cart that has no address yet.
+   *
+   * An adapter whose price does not depend on the address (the default one: flat
+   * DELIVERY_COST, MIN_DELIVERY_AMOUNT, FREE_DELIVERY_FROM) returns the full delivery
+   * here, so the cart and the checkout show the real cost before the street is typed.
+   * Core marks it `preliminary` and calculates it again once the address is set.
+   *
+   * null (the default): the price depends on the address. Core waits for it and the
+   * cart gets only the free-delivery threshold (getFreeDeliveryFrom).
+   */
+  public async calculateWithoutAddress(order: OrderRecord): Promise<Delivery | null> {
     return null;
   }
 }

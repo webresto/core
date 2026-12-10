@@ -46,6 +46,11 @@ export class DefaultDeliveryAdapter extends DeliveryAdapter {
     return freeDeliveryFrom > 0 ? freeDeliveryFrom : null;
   }
 
+  /** The flat settings do not depend on the address: the cart gets the same delivery as the checkout */
+  public async calculateWithoutAddress(order: OrderRecord): Promise<Delivery | null> {
+    return await this.calculate(order);
+  }
+
   public async calculate(order: OrderRecord): Promise<Delivery> {
     const deliveryCost = await Settings.get("DELIVERY_COST");
     const deliveryItem = await Settings.get("DELIVERY_ITEM");
