@@ -60,6 +60,7 @@ describe("MCP admin tools", function () {
       addresses: ["address-import", "address-import-status", "address-validate", "address-stats", "address-search"],
       stock: ["stock-list", "stock-set"],
       places: ["place-delete"],
+      recommendations: ["recommendations-get", "recommendations-set"],
     };
     for (const [group, names] of Object.entries(groups)) {
       for (const name of names) expect(tools.get(name)?.group, name).to.equal(group);
@@ -273,6 +274,72 @@ describe("MCP admin tools", function () {
       expect(await refused(call("stock-set", { placeId: place, dishId: dish, localBalance: -5 }))).to.contain("from -1 up");
       expect(await refused(call("stock-set", { placeId: place, dishId: dish }))).to.contain("localBalance or enable");
       expect(await refused(call("stock-set", { placeId: "nowhere", dishId: dish, localBalance: 1 }))).to.contain("Place not found");
+    });
+  });
+
+  describe("recommendations", function () {
+    let section1: string;
+    let section2: string;
+    let dish1: string;
+    let dish2: string;
+    let dish3: string;
+    let box: string;
+    let variant: string;
+    let modifier: string;
+
+    beforeEach(async function () {
+      section1 = String((await Group.create!({ name: "Group 1", enable: true }).fetch()).id);
+      section2 = String((await Group.create!({ name: "Group 2", enable: true }).fetch()).id);
+      const dish = async (name: string, extra: Record<string, unknown> = {}) =>
+        String((await Dish.create!({ name, price: 100, enable: true, parentGroup: section1, ...extra } as any).fetch()).id);
+      dish1 = await dish("Dish 1");
+      dish2 = await dish("Dish 2");
+      dish3 = await dish("Dish 3", { enable: false });
+      box = await dish("Box 1");
+      variant = await dish("Box 1, small", { parentId: box });
+      modifier = await dish("Option 1", { modifier: true });
+    });
+
+    const names = (list: Array<{ name: string }>) => list.map((item) => item.name);
+
+    it("writes each kind and reads them back by name", async function () {
+      await call("recommendations-set", { kind: "common", dishes: [dish2, dish1] });
+      await call("recommendations-set", { kind: "group", id: section1, dishes: [dish1], groups: [section2] });
+      const answer = await call("recommendations-set", { kind: "dish", id: dish1, dishes: [dish2, dish3] });
+
+      expect(names(answer.common)).to.deep.equal(["Dish 2", "Dish 1"]);
+      expect(answer.groups.map((group: any) => [group.name, names(group.dishes), names(group.groups), names(group.linkedBy)])).to.have.deep.members([
+        ["Group 1", ["Dish 1"], ["Group 2"], []],
+        ["Group 2", [], [], ["Group 1"]],
+      ]);
+      expect(answer.dishes.map((dish: any) => [dish.name, dish.section])).to.deep.equal([["Dish 1", "Group 1"]]);
+      expect(answer.dishes[0].recommends).to.have.deep.members([{ id: dish2, name: "Dish 2" }, { id: dish3, name: "Dish 3", unavailable: true }]);
+      expect(answer.catalog).to.equal(undefined);
+    });
+
+    it("leaves a list of a section not given as it is, and clears one given empty", async function () {
+      await call("recommendations-set", { kind: "group", id: section1, dishes: [dish1], groups: [section2] });
+      await call("recommendations-set", { kind: "group", id: section1, dishes: [] });
+      const group = (await call("recommendations-get")).groups.find((item: any) => item.id === section1);
+      expect([names(group.dishes), names(group.groups)]).to.deep.equal([[], ["Group 2"]]);
+    });
+
+    it("lists what may be linked when asked: no variant, no modifier, nothing switched off", async function () {
+      const { catalog } = await call("recommendations-get", { catalog: true });
+      expect(names(catalog.dishes)).to.have.members(["Dish 1", "Dish 2", "Box 1"]);
+      expect(names(catalog.groups)).to.have.members(["Group 1", "Group 2"]);
+    });
+
+    it("refuses a variant, a modifier, an unknown id and an unknown kind, and writes nothing", async function () {
+      expect(await refused(call("recommendations-set", { kind: "common", dishes: [dish1, variant] }))).to.contain(variant);
+      expect(await refused(call("recommendations-set", { kind: "dish", id: dish1, dishes: [modifier] }))).to.contain(modifier);
+      expect(await refused(call("recommendations-set", { kind: "group", id: section1, dishes: [dish1], groups: ["nowhere"] }))).to.contain("nowhere");
+      expect(await refused(call("recommendations-set", { kind: "dish", id: "nowhere", dishes: [] }))).to.contain("not found");
+      expect(await refused(call("recommendations-set", { kind: "common" }))).to.contain("list of ids");
+      expect(await refused(call("recommendations-set", { kind: "everything", dishes: [] }))).to.contain("Unknown kind");
+
+      const after = await call("recommendations-get");
+      expect([after.common, after.groups, after.dishes]).to.deep.equal([[], [], []]);
     });
   });
 
