@@ -14,6 +14,7 @@ import { registerDeliveryTools } from './delivery';
 import { registerCitiesTools } from './cities';
 import { registerStockTools } from './stock';
 import { registerDeviceTools } from './devices';
+import { registerRecommendationsTools } from './recommendations';
 import { registerAddressTools, registerDeliveryZoneTools } from '../../adapters';
 
 declare const mcp: any;
@@ -41,6 +42,7 @@ const CORE_GROUPS: Array<{ name: string; description: string }> = [
     { name: 'addresses',      description: 'Address catalog of a city: load a file by URL in the background, statistics, search as the storefront does.' },
     { name: 'stock',          description: 'Stock of dishes per place: list what limits a kitchen, set a balance, a stop or a switch.' },
     { name: 'devices',        description: 'What a storefront device shows: a message (toast) and a question (DialogBox) with the answer of the customer.' },
+    { name: 'recommendations', description: 'What the cart recommends to add: the common set and the links of dishes and sections.' },
 ];
 
 export function registerCoreMcpTools() {
@@ -66,6 +68,7 @@ export function registerCoreMcpTools() {
     registerCitiesTools();
     registerStockTools();
     registerDeviceTools();
+    registerRecommendationsTools();
     // The zones and the address catalog are the default adapters' models, so their tools live there.
     registerDeliveryZoneTools();
     registerAddressTools();

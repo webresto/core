@@ -70,19 +70,10 @@ export class GroupConfig {
             title: "Child Groups",
             tooltip: "Subgroups or subcategories under this group."
         },
-        recommendations: {
-            title: "Recommendations",
-            tooltip: "Recommended groups based on this group."
-        },
-        recommendedBy: {
-            title: "Recommended By",
-            tooltip: "Groups that recommend this group."
-        },
-
-        recommendedDishes: {
-            title: "Recommended dishes",
-            tooltip: "Dishes to recommend for this group."
-        },
+        // The cart's recommendations are edited on their own page, "Recommendations" (`src/recommendations-manager.jsx`).
+        recommendations: hiddenField,
+        recommendedBy: hiddenField,
+        recommendedDishes: hiddenField,
 
         icon: {
             title: "Icon",

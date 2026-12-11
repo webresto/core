@@ -53,6 +53,10 @@ declare global {
   type ResType = sails.Response;
 
   interface SettingList {
+    /** The common set of the cart's recommendations: dish ids, in order (`lib/menu/recommendations.ts`). */
+    RECOMMENDED_FORCE_DISHES: string[]
+    /** The section the random fill of the cart's recommendations takes its dishes from; empty — the menu. */
+    RECOMMENDED_GROUPID_FOR_ORDER: string
     RESTOCORE_TIME_SYNC_PAYMENTS: number
     DEFAULT_CAPTCHA_ADAPTER: string
     RMS_ADAPTER: string

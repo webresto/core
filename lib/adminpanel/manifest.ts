@@ -271,6 +271,24 @@ export const adminPanelModules: AdminPanelModule[] = [
     ],
   },
   {
+    // What the cart suggests to add (`lib/menu/recommendations.ts`). The links of dishes and sections are
+    // edited only here: their forms hide them, and the marketer has no access to the catalog.
+    id: "recommendations-manager",
+    page: {
+      id: "recommendations-manager",
+      title: "Recommendations",
+      route: "/recommendations-manager",
+      icon: "thumb_up",
+      accessRightsToken: "recommendations-manager",
+      section: "Marketing",
+      controller: "src/controller/recommendations-manager",
+    },
+    routes: [
+      { method: "get", route: "/core/recommendations", controller: "src/controller/get-recommendations" },
+      { method: "post", route: "/core/recommendations", controller: "src/controller/save-recommendations" },
+    ],
+  },
+  {
     id: "maintenance-manager",
     page: {
       id: "maintenance-manager",
@@ -532,6 +550,7 @@ export const adminPanelAccessTokens: AdminPanelAccessToken[] = [
   },
   { id: "promocodes-manager", name: "Promo codes", description: "Access to the Promo codes module and its API endpoints", department: "Marketing" },
   { id: "promotions-manager", name: "Promotions", description: "Access to the Promotions module and its API endpoints", department: "Marketing" },
+  { id: "recommendations-manager", name: "Recommendations", description: "What the cart suggests to add: the common set and the links of sections and dishes", department: "Marketing" },
   {
     id: "globaly-marketer-can-create",
     name: "Marketer can create",

@@ -36,6 +36,7 @@ export const ADMIN_MODULE_ENTRIES = {
   AddressesUpload: "src/addresses-upload.jsx",
   AuthMethods: "src/auth-methods.jsx",
   MaintenanceManager: "src/maintenance-manager.jsx",
+  RecommendationsManager: "src/recommendations-manager.jsx",
 } as const;
 
 export type AdminModuleName = keyof typeof ADMIN_MODULE_ENTRIES;
