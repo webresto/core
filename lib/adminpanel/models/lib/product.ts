@@ -165,18 +165,10 @@ export class ProductConfig {
             tooltip: "A list of images associated with the dish. These images are used to visually represent the dish and can be selected for display in the menu."
         },
         favorites: hiddenField,
-        recommendations: {
-            title: "Recommendations",
-            tooltip: "A list of dishes recommended based on this dish. It helps suggest similar or complementary items to users."
-        },
-        recommendedBy: {
-            title: "Recommended By",
-            tooltip: "A self-referential link that connects this dish to other dishes as recommendations. It indicates that this dish recommends or is recommended by others."
-        },
-        recommendedForGroup: {
-            title: "Recommended for group",
-            tooltip: "A group link that connects this dish to group as recommendations. It indicates that this dish recommends or is recommended by others."
-        },
+        // The cart's recommendations are edited on their own page, "Recommendations" (`src/recommendations-manager.jsx`).
+        recommendations: hiddenField,
+        recommendedBy: hiddenField,
+        recommendedForGroup: hiddenField,
         customData: {
             title: "Custom Data",
             tooltip: "Additional fields or data that can be set by modules or custom configurations. This allows for flexible extensions and metadata specific to the dish."
