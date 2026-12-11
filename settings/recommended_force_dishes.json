@@ -1,0 +1,13 @@
+{
+  "key": "RECOMMENDED_FORCE_DISHES",
+  "type": "json",
+  "name": "Recommendations: the common set",
+  "description": "Dishes the cart recommends to every visitor, in this order. Set on the page \"Recommendations\"",
+  "jsonSchema": {
+    "type": "array",
+    "items": { "type": "string" }
+  },
+  "value": [],
+  "readOnly": true,
+  "isRequired": false
+}
