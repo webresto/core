@@ -21,6 +21,10 @@ declare let attributes: {
     isDeleted: boolean;
     /** System status flag. When false, the group is completely disabled for ordering. Managed manually by administrators and not overwritten by RMS synchronization. */
     enable: boolean;
+    /** Who manages this record on menu sync: null — manual/legacy (sync never hides it), "iiko-v3" — the iiko external menu (v3) import. */
+    source: string | null;
+    /** Id of the external source the record belongs to (iiko external menu id for "iiko-v3"); null when source is null. */
+    sourceRef: string | null;
     /** Dishes group name*/
     name: string;
     seoDescription: string;

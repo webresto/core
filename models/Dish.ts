@@ -190,6 +190,18 @@ let attributes = {
     defaultsTo: true,
   } as unknown as boolean,
 
+  /** Who manages this record on menu sync: null — manual/legacy (sync never hides it), "iiko-v3" — the iiko external menu (v3) import. */
+  source: {
+    type: "string",
+    allowNull: true,
+  } as unknown as string | null,
+
+  /** Id of the external source the record belongs to (iiko external menu id for "iiko-v3"); null when source is null. */
+  sourceRef: {
+    type: "string",
+    allowNull: true,
+  } as unknown as string | null,
+
   /** The dish can be modified*/
   isModificable: "boolean" as unknown as boolean,
 

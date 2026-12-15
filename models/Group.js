@@ -42,6 +42,16 @@ let attributes = {
         type: "boolean",
         defaultsTo: true,
     },
+    /** Who manages this record on menu sync: null — manual/legacy (sync never hides it), "iiko-v3" — the iiko external menu (v3) import. */
+    source: {
+        type: "string",
+        allowNull: true,
+    },
+    /** Id of the external source the record belongs to (iiko external menu id for "iiko-v3"); null when source is null. */
+    sourceRef: {
+        type: "string",
+        allowNull: true,
+    },
     /** Dishes group name*/
     name: {
         type: "string",
