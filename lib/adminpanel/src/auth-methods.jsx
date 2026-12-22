@@ -178,7 +178,13 @@ function AuthMethodsContent({ routePrefix }) {
     }
   }
 
-  const kindText = (method) => (method.kind === 'identity' ? t('Sign in through a service') : t('A code to the phone'));
+  const kindText = (method) => (
+    method.kind === 'identity'
+      ? t('Sign in through a service')
+      : method.mode === 'dial_number'
+        ? t('Confirm by call')
+        : t('A code to the phone')
+  );
 
   return (
     <div style={styles.page}>
