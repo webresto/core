@@ -23,6 +23,8 @@ async function overview(catalog: boolean) {
         return found ? { id, name: found.name } : { id, name: id, unavailable: true };
     };
 
+    const dishIds = [...new Set([...Object.keys(all.links), ...Object.keys(all.dishGroups)])];
+
     return {
         common: all.common.map(dish),
         groups: all.groups
@@ -34,7 +36,12 @@ async function overview(catalog: boolean) {
                 groups: item.groups.map(group),
                 linkedBy: item.linkedBy.map(group),
             })),
-        dishes: Object.entries(all.links).map(([id, linked]) => ({ ...dish(id), section: (dishById.get(id) as any)?.section ?? '', recommends: (linked as string[]).map(dish) })),
+        dishes: dishIds.map((id) => ({
+            ...dish(id),
+            section: (dishById.get(id) as any)?.section ?? '',
+            recommends: (all.links[id] ?? []).map(dish),
+            groups: (all.dishGroups[id] ?? []).map(group),
+        })),
         ...(catalog
             ? {
                 catalog: {
@@ -73,7 +80,8 @@ export function registerRecommendationsTools() {
         description:
             'Writes one kind of the cart\'s recommendations, each list whole (an empty list clears): kind "common" - dishes, the '
             + 'common set in this order; kind "group" - id of a section, dishes it recommends and/or groups (sections linked, '
-            + 'the link works both ways), a list not given is left as it is; kind "dish" - id of a dish, dishes it recommends. '
+            + 'the link works both ways), a list not given is left as it is; kind "dish" - id of a dish, dishes it recommends '
+            + 'and/or groups (sections linked to the dish), a list not given is left as it is. '
             + 'Dishes are ids of dishes that are neither variants nor modifiers (a variant is recommended by its box). '
             + 'Answers the whole picture as recommendations-get.',
         mode: 'protected',
@@ -83,7 +91,7 @@ export function registerRecommendationsTools() {
                 kind: { type: 'string', enum: ['common', 'group', 'dish'], description: 'Which links.', example: 'group' },
                 id: { type: 'string', description: 'The section (kind "group") or the dish (kind "dish").', example: 'abc123' },
                 dishes: { type: 'array', items: { type: 'string' }, description: 'Dish ids.', example: ['def456'] },
-                groups: { type: 'array', items: { type: 'string' }, description: 'Section ids linked to the section (kind "group").', example: ['ghi789'] },
+                groups: { type: 'array', items: { type: 'string' }, description: 'Section ids linked to the section (kind "group") or dish (kind "dish").', example: ['ghi789'] },
             },
             required: ['kind'],
         },

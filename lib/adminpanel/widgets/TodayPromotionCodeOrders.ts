@@ -18,6 +18,8 @@ export default class TodayPromotionCodeOrdersWidget extends InfoBase {
 	// short words: the marketer's widgets are one cell each, the name and the description in a line
 	readonly description: string = 'Orders today'
 	readonly name: string = 'With a promo code'
+	readonly link: string = '/admin/orders-report'
+	readonly linkType: 'self' | 'blank' = 'self'
 	readonly size = {
 		h: 1,
 		w: 1

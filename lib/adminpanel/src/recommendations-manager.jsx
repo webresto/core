@@ -155,7 +155,9 @@ function RecommendationsManagerContent({ routePrefix }) {
       const group = groupById.get(groupId);
       return { kind: 'group', id: groupId, dishes: group.dishes, groups: group.groups };
     }
-    if (tab === 'dishes' && dishId) return { kind: 'dish', id: dishId, dishes: state.links[dishId] || [] };
+    if (tab === 'dishes' && dishId) {
+      return { kind: 'dish', id: dishId, dishes: state.links[dishId] || [], groups: state.dishGroups?.[dishId] || [] };
+    }
     return null;
   }, [state, tab, groupId, dishId, groupById]);
 
@@ -236,8 +238,10 @@ function RecommendationsManagerContent({ routePrefix }) {
   };
 
   const dishesTab = () => {
-    const linked = Object.keys(state.links).map((id) => byId.get(id) || { id, name: id, section: '' }).sort((a, b) => a.name.localeCompare(b.name));
+    const linkedIds = [...new Set([...Object.keys(state.links || {}), ...Object.keys(state.dishGroups || {})])];
+    const linked = linkedIds.map((id) => byId.get(id) || { id, name: id, section: '' }).sort((a, b) => a.name.localeCompare(b.name));
     const dish = dishId && byId.get(dishId);
+    const others = state.groups.filter((other) => !draft?.groups?.includes(other.id));
     return (
       <div style={styles.columns}>
         <div style={styles.side}>
@@ -246,7 +250,7 @@ function RecommendationsManagerContent({ routePrefix }) {
           {linked.map((item) => (
             <button key={item.id} type="button" style={styles.item(item.id === dishId)} onClick={() => leave(() => setDishId(item.id))}>
               <span>{item.name}</span>
-              <span style={styles.muted}>{state.links[item.id].length}</span>
+              <span style={styles.muted}>{(state.links?.[item.id]?.length || 0) + (state.dishGroups?.[item.id]?.length || 0)}</span>
             </button>
           ))}
         </div>
@@ -257,6 +261,22 @@ function RecommendationsManagerContent({ routePrefix }) {
               <p style={styles.hint}>{t('A cart with this dish is offered these dishes first.')}</p>
               <DishSearch t={t} dishes={state.dishes} exclude={[...draft.dishes, dishId]} onPick={addDish} />
               <DishList t={t} ids={draft.dishes} byId={byId} onChange={(dishes) => set({ dishes })} />
+              <h2 style={{ ...styles.heading, marginTop: 8 }}>{t('Linked sections')}</h2>
+              <p style={styles.hint}>{t('The dishes of a linked section come right after the dishes recommended for this dish.')}</p>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                {(draft.groups || []).map((id) => (
+                  <span key={id} style={styles.chip}>
+                    {groupById.get(id)?.name || id}
+                    <button type="button" aria-label={t('Remove')} title={t('Remove')} style={{ border: 'none', background: 'none', cursor: 'pointer', color: 'var(--muted-foreground)' }} onClick={() => set({ groups: (draft.groups || []).filter((other) => other !== id) })}>✕</button>
+                  </span>
+                ))}
+                {others.length > 0 && (
+                  <select style={styles.select} value="" onChange={(event) => event.target.value && set({ groups: [...(draft.groups || []), event.target.value] })}>
+                    <option value="">{t('Add a section…')}</option>
+                    {others.map((other) => <option key={other.id} value={other.id}>{other.name}</option>)}
+                  </select>
+                )}
+              </div>
               <SaveBar t={t} dirty={dirty} saving={saving} onSave={save} onUndo={() => setDraft(stored)} />
             </div>
           )}
@@ -271,7 +291,7 @@ function RecommendationsManagerContent({ routePrefix }) {
       {dialog}
       <div>
         <h1 style={styles.title}>{t('Recommendations')}</h1>
-        <p style={styles.hint}>{t('"We recommend adding" of the cart: first what the dishes of the cart recommend, then their sections, then the common set, then the dishes of the linked sections. A dish already in the cart is not offered. Fewer than three found - random dishes of the menu are added.')}</p>
+        <p style={styles.hint}>{t('"We recommend adding" of the cart: first what the dishes of the cart recommend (dishes, then linked sections), then their sections, then the common set, then the dishes of the linked sections. A dish already in the cart is not offered. Fewer than three found - random dishes of the menu are added.')}</p>
       </div>
       {state === null ? <p style={styles.hint}>{t('Loading…')}</p> : (
         <>

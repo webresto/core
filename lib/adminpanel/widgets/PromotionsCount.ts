@@ -14,6 +14,8 @@ export default class PromotionsCountWidget extends InfoBase {
 	// short words: the marketer's widgets are one cell each, the name and the description in a line
 	readonly description: string = 'Those switched on'
 	readonly name: string = 'Promotions'
+	readonly link: string = '/admin/promotions-manager'
+	readonly linkType: 'self' | 'blank' = 'self'
 	readonly size = {
 		h: 1,
 		w: 1
