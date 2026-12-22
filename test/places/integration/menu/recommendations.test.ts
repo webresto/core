@@ -41,16 +41,43 @@ describe("Recommendations of the cart", function () {
     dish["Dish 7"] = await create("Dish 7", group2);
   });
 
-  it("dish, then section, then the common set, then the linked section - each once, none of the cart", async function () {
+  it("dish, then dish-linked sections, then section, then the common set, then the linked section - each once, none of the cart", async function () {
+    const group4 = (await Group.create!({ name: "Group 4", enable: true }).fetch()).id as string;
+    const dish9 = await create("Dish 9", group4);
     await Dish.addToCollection!(dish["Dish 1"], "recommendations", [dish["Dish 2"], dish["Dish 3"]]);
-    await Group.addToCollection!(group1, "recommendedDishes", [dish["Dish 4"], dish["Dish 2"]]);
+    await Group.addToCollection!(group1, "recommendedDishes", [dish["Dish 4"], dish["Dish 2"], dish9]);
     await Group.addToCollection!(group1, "recommendations", [group2]);
     const orderId = await basketWith(dish["Dish 1"]);
 
-    const names = await withSettings({ RECOMMENDED_FORCE_DISHES: [dish["Dish 6"], dish["Dish 1"], dish["Dish 5"]] }, () => recommended(orderId));
+    const names = await withSettings(
+      {
+        RECOMMENDED_DISH_GROUPS: { [dish["Dish 1"]]: [group4] },
+        RECOMMENDED_FORCE_DISHES: [dish["Dish 6"], dish["Dish 1"], dish["Dish 5"]],
+      },
+      () => recommended(orderId),
+    );
 
     expect(names.slice(0, 2)).to.have.members(["Dish 2", "Dish 3"]);
-    expect(names.slice(2)).to.deep.equal(["Dish 4", "Dish 6", "Dish 5", "Dish 7"]);
+    expect(names.slice(2)).to.deep.equal(["Dish 9", "Dish 4", "Dish 6", "Dish 5", "Dish 7"]);
+  });
+
+  it("ignores switched-off and deleted sections linked to a dish, and inherits links from a variant box", async function () {
+    const offGroup = (await Group.create!({ name: "Off Group", enable: false }).fetch()).id as string;
+    await create("Hidden Dish", offGroup);
+    const boxId = await create("Box 10", group1, { price: 0, variants: { options: [{ key: "size", name: "Size", values: [{ value: 20, title: "20 cm" }] }], mappings: [{ values: { size: 20 }, price: 400, isDefault: true }] } });
+    const variant = (await Dish.find!({ parentId: boxId }))[0];
+    const orderId = await newBasket();
+    await OrderDish.create!({ order: orderId, dish: variant.id, parentDish: boxId, amount: 1 } as any).fetch();
+
+    const names = await withSettings(
+      {
+        RECOMMENDED_DISH_GROUPS: { [boxId]: [group2, offGroup] },
+        RECOMMENDED_FORCE_DISHES: [dish["Dish 5"], dish["Dish 6"]],
+      },
+      () => recommended(orderId),
+    );
+
+    expect(names).to.deep.equal(["Dish 7", "Dish 5", "Dish 6"]);
   });
 
   it("a section linked from the other side recommends too", async function () {

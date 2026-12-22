@@ -1,5 +1,5 @@
 import { toId } from "../association-id";
-import { COMMON_SET_SETTING, commonSetIds } from "./recommendations";
+import { COMMON_SET_SETTING, DISH_GROUPS_SETTING, commonSetIds, dishGroupMap } from "./recommendations";
 
 /**
  * The links the cart's strip is made of (`recommendations.ts`), read and written whole: by the page "Recommendations"
@@ -43,7 +43,8 @@ async function existingGroups(list: string[]): Promise<string[]> {
  *    may point at one - the page marks it);
  *  - `common` - the common set, in its order;
  *  - `groups` - the sections, each with its dishes, the sections it links and those linking it;
- *  - `links` - dish → dishes, only of the dishes that have them.
+ *  - `links` - dish → dishes, only of the dishes that have them;
+ *  - `dishGroups` - dish → sections, only of the dishes that have them.
  */
 export async function recommendationLinks() {
   const groups = await Group.find!({ where: { isDeleted: false }, sort: "sortOrder ASC" })
@@ -75,6 +76,7 @@ export async function recommendationLinks() {
     links: Object.fromEntries(
       dishes.filter((dish: any) => dish.recommendations?.length).map((dish: any) => [dish.id, ids(dish.recommendations)]),
     ),
+    dishGroups: await dishGroupMap(),
   };
 }
 
@@ -83,7 +85,8 @@ export async function recommendationLinks() {
  *  - `{ kind: "common", dishes }` - the common set, in this order;
  *  - `{ kind: "group", id, dishes?, groups? }` - the dishes and the sections a section recommends; a list not sent
  *    is left as it is;
- *  - `{ kind: "dish", id, dishes }` - the dishes a dish recommends.
+ *  - `{ kind: "dish", id, dishes?, groups? }` - the dishes and the sections a dish recommends; a list not sent
+ *    is left as it is.
  * An empty list clears. An id of no dish a link may point at, or of no section, refuses the whole write.
  */
 export async function saveRecommendationLinks(body: any): Promise<void> {
@@ -104,7 +107,16 @@ export async function saveRecommendationLinks(body: any): Promise<void> {
   }
   if (kind === "dish") {
     if (!id || !(await Dish.findOne!({ id }))) throw new Refusal("The dish is not found");
-    await Dish.replaceCollection!(id, "recommendations").members(await linkableDishes(idList(body.dishes, id)));
+    if (body.dishes === undefined && body.groups === undefined) throw new Refusal("A list of ids is expected");
+    const dishes = body.dishes === undefined ? null : await linkableDishes(idList(body.dishes, id));
+    const groups = body.groups === undefined ? null : await existingGroups(idList(body.groups));
+    if (dishes) await Dish.replaceCollection!(id, "recommendations").members(dishes);
+    if (groups) {
+      const map = await dishGroupMap();
+      if (groups.length) map[id] = groups;
+      else delete map[id];
+      await Settings.set(DISH_GROUPS_SETTING, { key: DISH_GROUPS_SETTING, value: map });
+    }
     return;
   }
   throw new Refusal("Unknown kind of recommendations");

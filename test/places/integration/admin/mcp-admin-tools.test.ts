@@ -305,7 +305,7 @@ describe("MCP admin tools", function () {
     it("writes each kind and reads them back by name", async function () {
       await call("recommendations-set", { kind: "common", dishes: [dish2, dish1] });
       await call("recommendations-set", { kind: "group", id: section1, dishes: [dish1], groups: [section2] });
-      const answer = await call("recommendations-set", { kind: "dish", id: dish1, dishes: [dish2, dish3] });
+      const answer = await call("recommendations-set", { kind: "dish", id: dish1, dishes: [dish2, dish3], groups: [section2] });
 
       expect(names(answer.common)).to.deep.equal(["Dish 2", "Dish 1"]);
       expect(answer.groups.map((group: any) => [group.name, names(group.dishes), names(group.groups), names(group.linkedBy)])).to.have.deep.members([
@@ -314,14 +314,20 @@ describe("MCP admin tools", function () {
       ]);
       expect(answer.dishes.map((dish: any) => [dish.name, dish.section])).to.deep.equal([["Dish 1", "Group 1"]]);
       expect(answer.dishes[0].recommends).to.have.deep.members([{ id: dish2, name: "Dish 2" }, { id: dish3, name: "Dish 3", unavailable: true }]);
+      expect(names(answer.dishes[0].groups)).to.deep.equal(["Group 2"]);
       expect(answer.catalog).to.equal(undefined);
     });
 
-    it("leaves a list of a section not given as it is, and clears one given empty", async function () {
+    it("leaves a list of a section or dish not given as it is, and clears one given empty", async function () {
       await call("recommendations-set", { kind: "group", id: section1, dishes: [dish1], groups: [section2] });
       await call("recommendations-set", { kind: "group", id: section1, dishes: [] });
       const group = (await call("recommendations-get")).groups.find((item: any) => item.id === section1);
       expect([names(group.dishes), names(group.groups)]).to.deep.equal([[], ["Group 2"]]);
+
+      await call("recommendations-set", { kind: "dish", id: dish1, dishes: [dish2], groups: [section2] });
+      await call("recommendations-set", { kind: "dish", id: dish1, dishes: [] });
+      const dishItem = (await call("recommendations-get")).dishes.find((item: any) => item.id === dish1);
+      expect([names(dishItem.recommends), names(dishItem.groups)]).to.deep.equal([[], ["Group 2"]]);
     });
 
     it("lists what may be linked when asked: no variant, no modifier, nothing switched off", async function () {
@@ -333,6 +339,7 @@ describe("MCP admin tools", function () {
     it("refuses a variant, a modifier, an unknown id and an unknown kind, and writes nothing", async function () {
       expect(await refused(call("recommendations-set", { kind: "common", dishes: [dish1, variant] }))).to.contain(variant);
       expect(await refused(call("recommendations-set", { kind: "dish", id: dish1, dishes: [modifier] }))).to.contain(modifier);
+      expect(await refused(call("recommendations-set", { kind: "dish", id: dish1, dishes: [dish2], groups: ["nowhere"] }))).to.contain("nowhere");
       expect(await refused(call("recommendations-set", { kind: "group", id: section1, dishes: [dish1], groups: ["nowhere"] }))).to.contain("nowhere");
       expect(await refused(call("recommendations-set", { kind: "dish", id: "nowhere", dishes: [] }))).to.contain("not found");
       expect(await refused(call("recommendations-set", { kind: "common" }))).to.contain("list of ids");

@@ -8,17 +8,18 @@ import { firstOnce, pickFill, shuffleBySeed, sortByIds } from "./recommendation-
 /**
  * What the cart suggests to add ("We recommend adding" of the storefront).
  *
- * Four kinds of links feed it, set on the page "Recommendations" of the admin panel, from the most
+ * Five kinds of links feed it, set on the page "Recommendations" of the admin panel, from the most
  * precise to the coarsest:
  *
  *   1. dish → dishes: what the dishes of the cart recommend (`Dish.recommendations`);
- *   2. section → dishes: what their sections recommend (`Group.recommendedDishes`);
- *   3. the common set: what the restaurant offers every cart, in its order (`RECOMMENDED_FORCE_DISHES`);
- *   4. section → section: the dishes of the sections linked to theirs, both ways (`Group.recommendations`).
+ *   2. dish → sections: dishes of the sections linked to the dishes of the cart (`RECOMMENDED_DISH_GROUPS`);
+ *   3. section → dishes: what their sections recommend (`Group.recommendedDishes`);
+ *   4. the common set: what the restaurant offers every cart, in its order (`RECOMMENDED_FORCE_DISHES`);
+ *   5. section → section: the dishes of the sections linked to theirs, both ways (`Group.recommendations`).
  *
  * A dish comes once, at its highest place; a dish of the cart is not offered; neither is a variant
- * (the menu shows its box) nor what the menu cannot sell in the order's context. Inside the kinds 1, 2
- * and 4 the links have no order of their own — they get the fixed order of the cart
+ * (the menu shows its box) nor what the menu cannot sell in the order's context. Inside the kinds 1, 2, 3
+ * and 5 the links have no order of their own — they get the fixed order of the cart
  * (`recommendation-order.ts`). Found fewer than three, and the menu fills in at random — the same
  * cart, the same fill.
  */
@@ -33,6 +34,9 @@ const FILL_COUNT = 8;
 /** The setting with the common set: dish ids, in the restaurant's order. */
 export const COMMON_SET_SETTING = "RECOMMENDED_FORCE_DISHES";
 
+/** The setting with dish → sections links: `{ [dishId]: groupId[] }`. */
+export const DISH_GROUPS_SETTING = "RECOMMENDED_DISH_GROUPS";
+
 /** A dish that may be recommended: neither a modifier nor a variant, not deleted, switched on. */
 export const RECOMMENDABLE = { modifier: false, isDeleted: false, enable: true, parentId: null } as const;
 
@@ -40,6 +44,27 @@ export const RECOMMENDABLE = { modifier: false, isDeleted: false, enable: true, 
 export async function commonSetIds(): Promise<string[]> {
   const value = await Settings.get(COMMON_SET_SETTING);
   return Array.isArray(value) ? value.map(String) : [];
+}
+
+/** Sections linked to dishes: `{ [dishId]: groupId[] }`, non-empty lists of unique string ids. */
+export async function dishGroupMap(): Promise<Record<string, string[]>> {
+  const raw = await Settings.get(DISH_GROUPS_SETTING);
+  let parsed: unknown = raw;
+  if (typeof raw === "string") {
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      return {};
+    }
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+  const map: Record<string, string[]> = {};
+  for (const [dishId, list] of Object.entries(parsed as Record<string, unknown>)) {
+    if (!Array.isArray(list)) continue;
+    const ids = [...new Set(list.map((id) => String(id).trim()).filter(Boolean))];
+    if (ids.length) map[dishId] = ids;
+  }
+  return map;
 }
 
 /** The sections a section recommends and is recommended by, switched on and not deleted. */
@@ -86,6 +111,15 @@ export async function recommendedForOrder(orderId: string | null, context: MenuC
     : [];
 
   const byDish = dishes.flatMap((dish) => (dish.recommendations ?? []) as DishRecord[]);
+  const dishGroups = boxIds.length ? await dishGroupMap() : {};
+  const rawDishGroupIds = [...new Set(boxIds.flatMap((id) => dishGroups[id] ?? []))];
+  const activeDishGroups: GroupRecord[] = rawDishGroupIds.length
+    ? await Group.find!({ where: { id: rawDishGroupIds, isDeleted: false } as any })
+    : [];
+  const dishLinkedGroupIds = activeDishGroups.filter((group) => group.enable !== false).map((group) => String(group.id));
+  const byDishGroup: DishRecord[] = dishLinkedGroupIds.length
+    ? await Dish.find!({ where: { ...RECOMMENDABLE, parentGroup: dishLinkedGroupIds } as any })
+    : [];
   const byGroup = groups.flatMap((group) => (group.recommendedDishes ?? []) as DishRecord[]);
   const commonIds = await commonSetIds();
   const common = commonIds.length ? sortByIds(await Dish.find!({ where: { ...RECOMMENDABLE, id: commonIds } as any }), commonIds) : [];
@@ -95,7 +129,13 @@ export async function recommendedForOrder(orderId: string | null, context: MenuC
   const menu = await Adapter.get("menu");
   let result = await menu.filterProducts(
     firstOnce(
-      [...shuffleBySeed(byDish, seed), ...shuffleBySeed(byGroup, seed), ...common, ...shuffleBySeed(byLinkedGroup, seed)],
+      [
+        ...shuffleBySeed(byDish, seed),
+        ...shuffleBySeed(byDishGroup, seed),
+        ...shuffleBySeed(byGroup, seed),
+        ...common,
+        ...shuffleBySeed(byLinkedGroup, seed),
+      ],
       inCart,
     ),
     context,

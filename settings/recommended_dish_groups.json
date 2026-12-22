@@ -1,0 +1,16 @@
+{
+  "key": "RECOMMENDED_DISH_GROUPS",
+  "type": "json",
+  "name": "Recommendations: sections linked to dishes",
+  "description": "Sections whose dishes the cart recommends for a dish. Set on the page \"Recommendations\"",
+  "jsonSchema": {
+    "type": "object",
+    "additionalProperties": {
+      "type": "array",
+      "items": { "type": "string" }
+    }
+  },
+  "value": {},
+  "readOnly": true,
+  "isRequired": false
+}
