@@ -100,7 +100,7 @@ const listDate = (title: string, filterableDatetime = true) => ({
   },
 });
 
-const phoneText = (phone: any) => (phone?.number ? `+${phone.code}${phone.number}` : "");
+const phoneText = (phone: any) => (phone?.number ? `+${String(phone.code ?? "").replace(/^\+/, "")}${phone.number}` : "");
 
 /** Human-readable customer label for populated `user` relations in lists. */
 const userText = (user: any) => {
