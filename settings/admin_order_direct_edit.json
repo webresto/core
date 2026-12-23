@@ -1,0 +1,8 @@
+{
+  "key": "ADMIN_ORDER_DIRECT_EDIT",
+  "type": "boolean",
+  "name": "Direct editing of order status, payment, and kitchens",
+  "description": "When enabled, the order edit form in the admin panel allows directly editing order status, paid flag, and assigned cooking points. When disabled (default), these fields stay read-only and change through the orders board and business logic.",
+  "defaultValue": false,
+  "isRequired": false
+}

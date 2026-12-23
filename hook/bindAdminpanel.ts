@@ -12,6 +12,8 @@ import * as fs from "fs";
 import * as path from "path";
 import { ensureDefaultGroups } from "../lib/adminpanel/ensureDefaultGroups";
 import { migrateOrderKanbanGrants } from "../lib/adminpanel/migrateOrderKanbanGrants";
+import { setOrderDirectEditMode } from "../lib/adminpanel/models/lib/order";
+import { parseBoolean } from "../lib/settings/value";
 import {
   AdminPanelModule,
   adminPanelAccessTokens,
@@ -60,6 +62,22 @@ function makeAdminizerBinder(adminizer: any): (action: any) => any[] {
 
 export default function bindAdminpanel() {
   processBindAdminpanel();
+  sails.on("lifted", async () => {
+    try {
+      const value = await Settings.get("ADMIN_ORDER_DIRECT_EDIT");
+      setOrderDirectEditMode(value === true || parseBoolean(typeof value === "string" ? value : undefined) === true);
+    } catch (e) {
+      sails.log.warn("Adminpanel > failed to read ADMIN_ORDER_DIRECT_EDIT", e);
+    }
+    try {
+      emitter.on("settings:ADMIN_ORDER_DIRECT_EDIT", "adminpanel-order-edit", (record: any) => {
+        const raw = record?.value ?? record?.defaultValue;
+        setOrderDirectEditMode(raw === true || parseBoolean(typeof raw === "string" ? raw : undefined) === true);
+      });
+    } catch (e) {
+      sails.log.warn("Adminpanel > failed to subscribe to ADMIN_ORDER_DIRECT_EDIT", e);
+    }
+  });
   sails.on('Adminpanel:loaded', async () => {
     if (!sails.hooks.adminpanel?.adminizer) return;
 

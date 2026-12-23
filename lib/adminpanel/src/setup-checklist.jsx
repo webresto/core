@@ -3,9 +3,7 @@ import { I18nProvider, useTranslation } from './i18n/I18nContext';
 import { requireAdminApi } from './lib/admin-api';
 
 const {
-  Card, CardContent,
-  Badge, Button, Switch, Separator, Skeleton,
-  Collapsible, CollapsibleTrigger, CollapsibleContent,
+  Button, Switch, Skeleton,
   DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem,
   TooltipProvider,
 } = window.UIComponents || {};
@@ -27,8 +25,32 @@ const IconRestore = Lucide.RotateCcw || Lucide.Undo2 || Noop;
 const IconSkipped = Lucide.MinusCircle || Lucide.CircleSlash || Lucide.Circle || Noop;
 
 // ──────────────────────────────────────────────────────────────────────────────
-// Helpers
+// Helpers & Styles
+//
+// Adminizer's Tailwind build does not scan core's admin modules, so layout,
+// spacing, borders, and colours must use inline styles with theme CSS variables
+// rather than Tailwind utilities that may be absent from the host stylesheet.
 // ──────────────────────────────────────────────────────────────────────────────
+
+const AMBER = '#d97706';
+
+function useNarrow(breakpoint = 640) {
+  const getMatch = () => (typeof window !== 'undefined' ? window.innerWidth < breakpoint : false);
+  const [narrow, setNarrow] = useState(getMatch);
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return undefined;
+    const mql = window.matchMedia(`(max-width: ${breakpoint - 1}px)`);
+    const onChange = () => setNarrow(mql.matches);
+    onChange();
+    if (mql.addEventListener) mql.addEventListener('change', onChange);
+    else mql.addListener(onChange);
+    return () => {
+      if (mql.removeEventListener) mql.removeEventListener('change', onChange);
+      else mql.removeListener(onChange);
+    };
+  }, [breakpoint]);
+  return narrow;
+}
 
 function getBaseAdminPath() {
   if (typeof window !== 'undefined' && typeof window.routePrefix === 'string' && window.routePrefix.trim()) {
@@ -56,39 +78,70 @@ function resolveHref(url) {
   return `${getBaseAdminPath()}${url.startsWith('/') ? '' : '/'}${url}`;
 }
 
-// Status → icon + semantic colour. "done" uses the theme primary (blue); blockers use
+// Status → icon + semantic colour. "done" uses theme primary; blockers use
 // destructive; recommended-todo uses amber; optional/skipped stay muted.
 const STATUS_META = {
-  done: { Icon: IconDone, className: 'text-primary' },
-  in_progress: { Icon: IconProgress, className: 'text-amber-500' },
-  error: { Icon: IconError, className: 'text-destructive' },
-  skipped: { Icon: IconSkipped, className: 'text-muted-foreground' },
+  done: { Icon: IconDone, color: 'var(--primary)' },
+  in_progress: { Icon: IconProgress, color: AMBER },
+  error: { Icon: IconError, color: 'var(--destructive)' },
+  skipped: { Icon: IconSkipped, color: 'var(--muted-foreground)' },
 };
 
 function statusMeta(item) {
   if (STATUS_META[item.status]) return STATUS_META[item.status];
-  if (item.severity === 'required') return { Icon: IconTodoReq, className: 'text-destructive' };
-  if (item.severity === 'recommended') return { Icon: IconTodoRec, className: 'text-amber-500' };
-  return { Icon: IconTodoOpt, className: 'text-muted-foreground' };
+  if (item.severity === 'required') return { Icon: IconTodoReq, color: 'var(--destructive)' };
+  if (item.severity === 'recommended') return { Icon: IconTodoRec, color: AMBER };
+  return { Icon: IconTodoOpt, color: 'var(--muted-foreground)' };
 }
 
-const SEVERITY_BADGE = {
-  required: 'border-destructive/40 text-destructive',
-  recommended: 'border-amber-500/40 text-amber-600 dark:text-amber-500',
-  optional: 'border-border text-muted-foreground',
+const SEVERITY_PILL = {
+  required: {
+    color: 'var(--destructive)',
+    borderColor: 'color-mix(in srgb, var(--destructive) 45%, transparent)',
+  },
+  recommended: {
+    color: AMBER,
+    borderColor: 'rgba(217, 119, 6, 0.45)',
+  },
+  optional: {
+    color: 'var(--muted-foreground)',
+    borderColor: 'var(--border)',
+  },
+};
+
+const cardStyle = {
+  border: '1px solid var(--border)',
+  borderRadius: 12,
+  background: 'var(--card)',
+  color: 'var(--card-foreground, var(--foreground))',
+  boxShadow: '0 1px 2px rgba(0, 0, 0, 0.04)',
 };
 
 // ──────────────────────────────────────────────────────────────────────────────
 // Presentational pieces
 // ──────────────────────────────────────────────────────────────────────────────
 
-function ProgressBar({ percent, className = '' }) {
+function ProgressBar({ percent, height = 8, style }) {
   const pct = Math.max(0, Math.min(100, Number(percent) || 0));
   return (
-    <div className={`h-2 w-full overflow-hidden rounded-full bg-muted ${className}`}>
+    <div
+      style={{
+        height,
+        width: '100%',
+        overflow: 'hidden',
+        borderRadius: 999,
+        background: 'var(--muted)',
+        ...style,
+      }}
+    >
       <div
-        className="h-full rounded-full bg-primary transition-all"
-        style={{ width: `${pct}%` }}
+        style={{
+          height: '100%',
+          width: `${pct}%`,
+          borderRadius: 999,
+          background: 'var(--primary)',
+          transition: 'width 200ms ease',
+        }}
         role="progressbar"
         aria-valuenow={pct}
         aria-valuemin={0}
@@ -102,9 +155,42 @@ function CountChip({ label, done, total }) {
   if (!total) return null;
   const complete = done >= total;
   return (
-    <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-      <span className={`inline-block size-2 rounded-full ${complete ? 'bg-primary' : 'bg-amber-500'}`} />
-      <span className="tabular-nums">{done}/{total}</span> {label}
+    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, color: 'var(--muted-foreground)' }}>
+      <span
+        style={{
+          display: 'inline-block',
+          width: 8,
+          height: 8,
+          borderRadius: '50%',
+          flexShrink: 0,
+          background: complete ? 'var(--primary)' : AMBER,
+        }}
+      />
+      <span style={{ fontVariantNumeric: 'tabular-nums', fontWeight: 500, color: 'var(--foreground)' }}>
+        {done}/{total}
+      </span>
+      <span>{label}</span>
+    </span>
+  );
+}
+
+function Pill({ children, style }) {
+  return (
+    <span
+      style={{
+        display: 'inline-flex',
+        alignItems: 'center',
+        borderRadius: 999,
+        border: '1px solid var(--border)',
+        padding: '2px 9px',
+        fontSize: 11,
+        fontWeight: 500,
+        lineHeight: 1.4,
+        whiteSpace: 'nowrap',
+        ...style,
+      }}
+    >
+      {children}
     </span>
   );
 }
@@ -112,6 +198,7 @@ function CountChip({ label, done, total }) {
 // Link that reliably navigates to the target admin page (plain anchor → full navigation;
 // settings-manager reads the #KEY hash on mount to select/scroll to the setting).
 function GoToSetupLink({ target, label }) {
+  const [hovered, setHovered] = useState(false);
   const href = resolveHref(target.url);
   if (!href) return null;
   return (
@@ -119,121 +206,296 @@ function GoToSetupLink({ target, label }) {
       href={href}
       target={target.openInNewTab ? '_blank' : undefined}
       rel={target.openInNewTab ? 'noreferrer' : undefined}
-      className="inline-flex h-8 shrink-0 items-center gap-1 rounded-md border border-border px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-muted"
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      style={{
+        display: 'inline-flex',
+        height: 32,
+        flexShrink: 0,
+        alignItems: 'center',
+        gap: 6,
+        borderRadius: 6,
+        border: '1px solid var(--border)',
+        padding: '0 12px',
+        fontSize: 12,
+        fontWeight: 500,
+        color: 'var(--foreground)',
+        background: hovered ? 'var(--muted)' : 'transparent',
+        textDecoration: 'none',
+        whiteSpace: 'nowrap',
+        transition: 'background-color 120ms ease',
+      }}
     >
-      {label}
-      <IconArrow className="size-3.5" />
+      <span>{label}</span>
+      <IconArrow size={14} style={{ width: 14, height: 14, flexShrink: 0 }} />
     </a>
   );
 }
 
-function CheckupRow({ item, t, onDismiss, onRestore, busy }) {
-  const { Icon, className } = statusMeta(item);
+function CheckupRow({ item, t, onDismiss, onRestore, busy, isNarrow, isFirst }) {
+  const { Icon, color } = statusMeta(item);
   const isSkipped = item.dismissed || item.status === 'skipped';
+  const severityStyle = SEVERITY_PILL[item.severity] || SEVERITY_PILL.optional;
+  const severityLabel = t(
+    item.severity === 'required' ? 'Required' : item.severity === 'recommended' ? 'Recommended' : 'Optional'
+  );
+
+  const primaryAction = item.target && !isSkipped ? (
+    <GoToSetupLink target={item.target} label={item.target.label || t('Go to setup')} />
+  ) : isSkipped ? (
+    <Button
+      size="sm"
+      variant="ghost"
+      style={{ height: 32, gap: 6, fontSize: 12 }}
+      disabled={busy}
+      onClick={() => onRestore(item.key)}
+    >
+      <IconRestore size={14} style={{ width: 14, height: 14 }} />
+      {t('Restore')}
+    </Button>
+  ) : null;
+
+  const menuButton = item.dismissible && !isSkipped && DropdownMenu ? (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          size="icon"
+          variant="ghost"
+          style={{ width: 32, height: 32, flexShrink: 0 }}
+          disabled={busy}
+          aria-label={t('Hide')}
+        >
+          <IconKebab size={16} style={{ width: 16, height: 16 }} />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <DropdownMenuItem onClick={() => onDismiss(item.key)}>
+          <IconHide size={15} style={{ width: 15, height: 15, marginRight: 8 }} />
+          {t('Hide')}
+        </DropdownMenuItem>
+        <DropdownMenuItem onClick={() => onDismiss(item.key, 7)}>
+          {t('Snooze for 7 days')}
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  ) : null;
 
   return (
-    <div className="flex flex-col gap-4 py-5 sm:flex-row sm:items-start">
-      <div className={`flex size-9 shrink-0 items-center justify-center rounded-full bg-muted ${className}`}>
-        <Icon className={`size-5 ${item.status === 'in_progress' ? 'animate-pulse' : ''}`} />
-      </div>
+    <div
+      style={{
+        display: 'flex',
+        flexDirection: isNarrow ? 'column' : 'row',
+        alignItems: isNarrow ? 'stretch' : 'flex-start',
+        gap: isNarrow ? 12 : 16,
+        padding: '16px 0',
+        borderTop: isFirst ? 'none' : '1px solid var(--border)',
+      }}
+    >
+      <div style={{ display: 'flex', alignItems: 'flex-start', gap: 14, minWidth: 0, flex: 1 }}>
+        <div
+          style={{
+            display: 'flex',
+            width: 34,
+            height: 34,
+            flexShrink: 0,
+            alignItems: 'center',
+            justifyContent: 'center',
+            borderRadius: '50%',
+            background: 'var(--muted)',
+            color,
+            marginTop: 1,
+          }}
+        >
+          <Icon
+            size={18}
+            style={{ width: 18, height: 18 }}
+            className={item.status === 'in_progress' ? 'animate-pulse' : undefined}
+          />
+        </div>
 
-      <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <span className={`text-sm font-semibold ${isSkipped ? 'text-muted-foreground line-through' : 'text-foreground'}`}>
-            {item.title}
-          </span>
-          <Badge variant="outline" className={`text-[10px] font-normal ${SEVERITY_BADGE[item.severity] || ''}`}>
-            {t(item.severity === 'required' ? 'Required' : item.severity === 'recommended' ? 'Recommended' : 'Optional')}
-          </Badge>
-          {item.progress && item.progress.total > 0 && (
-            <span className="text-xs tabular-nums text-muted-foreground">
-              {t('{done} of {total}', { done: item.progress.done, total: item.progress.total })}
+        <div style={{ minWidth: 0, flex: 1 }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '4px 8px' }}>
+            <span
+              style={{
+                fontSize: 14,
+                fontWeight: 600,
+                lineHeight: 1.4,
+                color: isSkipped ? 'var(--muted-foreground)' : 'var(--foreground)',
+                textDecoration: isSkipped ? 'line-through' : 'none',
+              }}
+            >
+              {item.title}
             </span>
+            <Pill style={severityStyle}>{severityLabel}</Pill>
+            {item.progress && item.progress.total > 0 && (
+              <span style={{ fontSize: 12, fontVariantNumeric: 'tabular-nums', color: 'var(--muted-foreground)' }}>
+                {t('{done} of {total}', { done: item.progress.done, total: item.progress.total })}
+              </span>
+            )}
+            {item.status === 'error' && (
+              <span style={{ fontSize: 12, color: 'var(--destructive)' }}>{t('Could not check')}</span>
+            )}
+          </div>
+          {item.description && (
+            <p
+              style={{
+                margin: '6px 0 0',
+                maxWidth: 640,
+                fontSize: 13,
+                lineHeight: 1.5,
+                color: 'var(--muted-foreground)',
+              }}
+            >
+              {item.description}
+            </p>
           )}
-          {item.status === 'error' && (
-            <span className="text-xs text-destructive">{t('Could not check')}</span>
+          {item.detail && (
+            <p
+              style={{
+                margin: '6px 0 0',
+                fontSize: 12,
+                lineHeight: 1.4,
+                color: 'var(--muted-foreground)',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap',
+              }}
+              title={item.detail}
+            >
+              {item.detail}
+            </p>
           )}
         </div>
-        {item.description && <p className="mt-1.5 max-w-2xl text-sm leading-5 text-muted-foreground">{item.description}</p>}
-        {item.detail && (
-          <p className="mt-1 truncate text-xs text-foreground/70" title={item.detail}>
-            {item.detail}
-          </p>
-        )}
+
+        {isNarrow && menuButton}
       </div>
 
-      <div className="flex shrink-0 items-center gap-1 pl-13 sm:pl-0">
-        {item.target && !isSkipped && (
-          <GoToSetupLink target={item.target} label={item.target.label || t('Go to setup')} />
-        )}
-
-        {isSkipped && (
-          <Button size="sm" variant="ghost" className="h-8 gap-1 text-xs" disabled={busy}
-            onClick={() => onRestore(item.key)}>
-            <IconRestore className="size-3.5" />
-            {t('Restore')}
-          </Button>
-        )}
-
-        {item.dismissible && !isSkipped && DropdownMenu && (
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button size="icon" variant="ghost" className="size-8" disabled={busy} aria-label={t('Hide')}>
-                <IconKebab className="size-4" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuItem onClick={() => onDismiss(item.key)}>
-                <IconHide className="mr-2 size-4" />
-                {t('Hide')}
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => onDismiss(item.key, 7)}>
-                {t('Snooze for 7 days')}
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        )}
-      </div>
+      {isNarrow ? (
+        primaryAction && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, paddingLeft: 48 }}>
+            {primaryAction}
+          </div>
+        )
+      ) : (
+        (primaryAction || menuButton) && (
+          <div style={{ display: 'flex', flexShrink: 0, alignItems: 'center', gap: 6 }}>
+            {primaryAction}
+            {menuButton}
+          </div>
+        )
+      )}
     </div>
   );
 }
 
-function GroupCard({ group, t, showHidden, onDismiss, onRestore, busy }) {
+function GroupCard({ group, t, showHidden, onDismiss, onRestore, busy, isNarrow }) {
   const [open, setOpen] = useState(!group.ready);
+  const [hovered, setHovered] = useState(false);
   const items = showHidden ? group.items : group.items.filter((i) => !(i.dismissed || i.status === 'skipped'));
   if (items.length === 0) return null;
 
+  const padX = isNarrow ? 16 : 20;
+
   return (
-    <Card className="overflow-hidden gap-0 py-0 shadow-sm">
-      <Collapsible open={open} onOpenChange={setOpen}>
-        <CollapsibleTrigger asChild>
-          <button type="button" className="flex w-full items-center gap-4 px-5 py-5 text-left transition-colors hover:bg-muted/40 sm:px-6">
-            <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-muted">
-              <IconChevron className={`size-4 text-muted-foreground transition-transform ${open ? '' : '-rotate-90'}`} />
+    <div style={{ ...cardStyle, overflow: 'hidden' }}>
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((prev) => !prev)}
+        onMouseEnter={() => setHovered(true)}
+        onMouseLeave={() => setHovered(false)}
+        style={{
+          display: 'flex',
+          width: '100%',
+          alignItems: 'center',
+          gap: 14,
+          padding: `${isNarrow ? 14 : 16}px ${padX}px`,
+          textAlign: 'left',
+          border: 'none',
+          background: hovered ? 'color-mix(in srgb, var(--muted) 45%, transparent)' : 'transparent',
+          color: 'inherit',
+          cursor: 'pointer',
+          transition: 'background-color 120ms ease',
+        }}
+      >
+        <span
+          style={{
+            display: 'flex',
+            width: 34,
+            height: 34,
+            flexShrink: 0,
+            alignItems: 'center',
+            justifyContent: 'center',
+            borderRadius: '50%',
+            background: 'var(--muted)',
+            color: 'var(--muted-foreground)',
+          }}
+        >
+          <IconChevron
+            size={16}
+            style={{
+              width: 16,
+              height: 16,
+              transform: open ? 'rotate(0deg)' : 'rotate(-90deg)',
+              transition: 'transform 150ms ease',
+            }}
+          />
+        </span>
+
+        <div style={{ minWidth: 0, flex: 1 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <span style={{ fontSize: 16, fontWeight: 600, lineHeight: 1.35, color: 'var(--foreground)' }}>
+              {group.title}
             </span>
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-2">
-                <span className="text-base font-semibold text-foreground sm:text-lg">{group.title}</span>
-                {group.ready && <IconDone className="size-4 text-primary" />}
-              </div>
-              {group.description && <p className="mt-1 text-sm text-muted-foreground">{group.description}</p>}
-            </div>
-            <div className="hidden w-40 items-center gap-2 sm:flex">
-              <ProgressBar percent={group.progressPercent} />
-              <span className="w-9 text-right text-xs tabular-nums text-muted-foreground">{group.progressPercent}%</span>
-            </div>
-          </button>
-        </CollapsibleTrigger>
-        <CollapsibleContent>
-          <Separator />
-          <div className="divide-y divide-border px-5 sm:px-6">
-            {items.map((item) => (
-              <CheckupRow key={item.key} item={item} t={t} onDismiss={onDismiss} onRestore={onRestore} busy={busy} />
-            ))}
+            {group.ready && (
+              <IconDone size={16} style={{ width: 16, height: 16, flexShrink: 0, color: 'var(--primary)' }} />
+            )}
           </div>
-        </CollapsibleContent>
-      </Collapsible>
-    </Card>
+          {group.description && (
+            <p style={{ margin: '3px 0 0', fontSize: 13, lineHeight: 1.45, color: 'var(--muted-foreground)' }}>
+              {group.description}
+            </p>
+          )}
+        </div>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0 }}>
+          {!isNarrow && (
+            <div style={{ width: 112 }}>
+              <ProgressBar percent={group.progressPercent} height={7} />
+            </div>
+          )}
+          <span
+            style={{
+              minWidth: 36,
+              textAlign: 'right',
+              fontSize: 12,
+              fontWeight: 500,
+              fontVariantNumeric: 'tabular-nums',
+              color: 'var(--muted-foreground)',
+            }}
+          >
+            {group.progressPercent}%
+          </span>
+        </div>
+      </button>
+
+      {open && (
+        <div style={{ borderTop: '1px solid var(--border)', padding: `0 ${padX}px` }}>
+          {items.map((item, idx) => (
+            <CheckupRow
+              key={item.key}
+              item={item}
+              t={t}
+              onDismiss={onDismiss}
+              onRestore={onRestore}
+              busy={busy}
+              isNarrow={isNarrow}
+              isFirst={idx === 0}
+            />
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -243,6 +505,7 @@ function GroupCard({ group, t, showHidden, onDismiss, onRestore, busy }) {
 
 function SetupChecklistContent() {
   const { t } = useTranslation();
+  const isNarrow = useNarrow(640);
   const [status, setStatus] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -306,71 +569,172 @@ function SetupChecklistContent() {
   const requiredLeft = status ? status.counts.required.total - status.counts.required.done : 0;
 
   return (
-    <div className="mx-auto w-full max-w-5xl space-y-8 pb-10">
+    <div
+      style={{
+        margin: '0 auto',
+        width: '100%',
+        maxWidth: 960,
+        paddingBottom: 40,
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 24,
+        color: 'var(--foreground)',
+      }}
+    >
       {/* Header */}
-      <div className="space-y-5">
-        <div className="flex flex-col items-start justify-between gap-4 sm:flex-row">
-          <div className="max-w-2xl space-y-2">
-            <h1 className="text-2xl font-semibold tracking-tight text-foreground md:text-3xl">{t('Finish the setup')}</h1>
-            <p className="text-sm leading-6 text-muted-foreground sm:text-base">{t('Complete these steps to get your store ready.')}</p>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <div
+          style={{
+            display: 'flex',
+            flexDirection: isNarrow ? 'column' : 'row',
+            alignItems: isNarrow ? 'flex-start' : 'center',
+            justifyContent: 'space-between',
+            gap: 12,
+          }}
+        >
+          <div style={{ maxWidth: 640 }}>
+            <h1 style={{ margin: 0, fontSize: isNarrow ? 22 : 26, fontWeight: 600, lineHeight: 1.25, letterSpacing: '-0.01em' }}>
+              {t('Finish the setup')}
+            </h1>
+            <p style={{ margin: '6px 0 0', fontSize: 14, lineHeight: 1.5, color: 'var(--muted-foreground)' }}>
+              {t('Complete these steps to get your store ready.')}
+            </p>
           </div>
-          <Button size="sm" variant="outline" className="gap-2" onClick={fetchStatus} disabled={loading || busy}>
-            <IconRefresh className={`size-4 ${loading ? 'animate-spin' : ''}`} />
+          <Button
+            size="sm"
+            variant="outline"
+            style={{ gap: 8, flexShrink: 0 }}
+            onClick={fetchStatus}
+            disabled={loading || busy}
+          >
+            <IconRefresh size={15} style={{ width: 15, height: 15 }} className={loading ? 'animate-spin' : undefined} />
             {t('Refresh')}
           </Button>
         </div>
 
         {status && (
-          <Card className="gap-5 p-5 sm:p-6">
-            <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+          <div
+            style={{
+              ...cardStyle,
+              padding: isNarrow ? 16 : 22,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 16,
+            }}
+          >
+            <div
+              style={{
+                display: 'flex',
+                flexDirection: isNarrow ? 'column' : 'row',
+                alignItems: isNarrow ? 'flex-start' : 'flex-end',
+                justifyContent: 'space-between',
+                gap: 12,
+              }}
+            >
               <div>
-                <p className="text-sm font-medium text-muted-foreground">{t('Setup progress')}</p>
-                <p className="mt-1 text-3xl font-semibold tabular-nums text-foreground">{status.progressPercent}%</p>
+                <p style={{ margin: 0, fontSize: 13, fontWeight: 500, color: 'var(--muted-foreground)' }}>
+                  {t('Setup progress')}
+                </p>
+                <p
+                  style={{
+                    margin: '4px 0 0',
+                    fontSize: 30,
+                    fontWeight: 600,
+                    lineHeight: 1.15,
+                    fontVariantNumeric: 'tabular-nums',
+                    color: 'var(--foreground)',
+                  }}
+                >
+                  {status.progressPercent}%
+                </p>
               </div>
               {status.overallReady ? (
-                <Badge className="bg-primary text-primary-foreground hover:bg-primary">{t('Ready to go')}</Badge>
+                <Pill
+                  style={{
+                    padding: '4px 12px',
+                    fontSize: 12,
+                    borderColor: 'transparent',
+                    background: 'var(--primary)',
+                    color: 'var(--primary-foreground)',
+                  }}
+                >
+                  {t('Ready to go')}
+                </Pill>
               ) : (
-                <Badge variant="outline" className="border-destructive/40 text-destructive">
+                <Pill
+                  style={{
+                    padding: '4px 12px',
+                    fontSize: 12,
+                    ...SEVERITY_PILL.required,
+                  }}
+                >
                   {t('{count} required steps left', { count: requiredLeft })}
-                </Badge>
+                </Pill>
               )}
             </div>
-            <ProgressBar percent={status.progressPercent} className="h-2.5" />
-            <div className="flex flex-wrap items-center gap-x-6 gap-y-3 border-t border-border pt-4">
+
+            <ProgressBar percent={status.progressPercent} height={10} />
+
+            <div
+              style={{
+                display: 'flex',
+                flexWrap: 'wrap',
+                alignItems: 'center',
+                gap: '10px 24px',
+                borderTop: '1px solid var(--border)',
+                paddingTop: 14,
+              }}
+            >
               <CountChip label={t('Required')} done={status.counts.required.done} total={status.counts.required.total} />
               <CountChip label={t('Recommended')} done={status.counts.recommended.done} total={status.counts.recommended.total} />
               <CountChip label={t('Optional')} done={status.counts.optional.done} total={status.counts.optional.total} />
-              <label className="ml-auto flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
+              <label
+                style={{
+                  marginLeft: 'auto',
+                  display: 'inline-flex',
+                  cursor: 'pointer',
+                  alignItems: 'center',
+                  gap: 8,
+                  fontSize: 13,
+                  color: 'var(--muted-foreground)',
+                }}
+              >
                 {Switch && <Switch checked={showHidden} onCheckedChange={setShowHidden} />}
-                {t('Show hidden')}
+                <span>{t('Show hidden')}</span>
               </label>
             </div>
-          </Card>
+          </div>
         )}
       </div>
 
       {/* Body */}
       {loading && !status && (
-        <div className="space-y-8">
-          {[0, 1, 2].map((i) => <Skeleton key={i} className="h-20 w-full rounded-xl" />)}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          {[0, 1, 2].map((i) => (
+            <Skeleton key={i} style={{ height: 76, width: '100%', borderRadius: 12 }} />
+          ))}
         </div>
       )}
 
       {error && (
-        <Card>
-          <CardContent className="flex items-center justify-between gap-3 py-4">
-            <span className="text-sm text-destructive">{t('Failed to load the checklist')}: {error}</span>
-            <Button size="sm" variant="outline" onClick={fetchStatus}>{t('Try again')}</Button>
-          </CardContent>
-        </Card>
+        <div style={{ ...cardStyle, padding: '14px 18px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+          <span style={{ fontSize: 13, color: 'var(--destructive)' }}>
+            {t('Failed to load the checklist')}: {error}
+          </span>
+          <Button size="sm" variant="outline" onClick={fetchStatus}>
+            {t('Try again')}
+          </Button>
+        </div>
       )}
 
       {status && status.groups.length === 0 && !error && (
-        <Card><CardContent className="py-8 text-center text-sm text-muted-foreground">{t('No checkups yet')}</CardContent></Card>
+        <div style={{ ...cardStyle, padding: 32, textAlign: 'center', fontSize: 14, color: 'var(--muted-foreground)' }}>
+          {t('No checkups yet')}
+        </div>
       )}
 
-      {status && (
-        <div className="space-y-6">
+      {status && status.groups.length > 0 && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           {status.groups.map((group) => (
             <GroupCard
               key={group.key}
@@ -380,6 +744,7 @@ function SetupChecklistContent() {
               onDismiss={onDismiss}
               onRestore={onRestore}
               busy={busy}
+              isNarrow={isNarrow}
             />
           ))}
         </div>

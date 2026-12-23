@@ -395,6 +395,15 @@ export const adminPanelModules: AdminPanelModule[] = [
     ],
   },
   {
+    // Data behind the order edit controls: cooking points lookup + editability flag,
+    // and populated line items (`OrderDish`) of an order. Gated by `read-order-model`.
+    id: "order-controls",
+    routes: [
+      { method: "get", route: "/core/order/cooking-points", controller: "src/controller/get-order-cooking-points" },
+      { method: "get", route: "/core/order/dishes", controller: "src/controller/get-order-dishes" },
+    ],
+  },
+  {
     // Data behind the modifiers-editor control: category and dish pickers plus the option
     // photo upload. No page of its own; gated inside the controllers by `catalog-products`.
     id: "modifiers-editor",
@@ -591,12 +600,10 @@ export const adminPanelAccessTokens: AdminPanelAccessToken[] = [
 
 /**
  * Sidebar entries that are not module pages: the product catalog (an Adminizer catalog, not a
- * route of ours) and the storefront preview.
+ * route of ours).
  */
 export const adminPanelNavbarLinks: AdminPanelNavbarLink[] = [
   { id: "restoapp-catalog", title: "Products", linkType: "admin", link: "/catalog/products", icon: "book", accessRightsToken: "catalog-products", section: "Catalog" },
-  // the catalog's look at the site; the others open it from the dashboard (widget site-link)
-  { id: "restoapp-catalog-preview", title: "Preview", linkType: "absolute", link: "/menu", icon: "web", accessRightsToken: "catalog-products", section: "Catalog" },
 ];
 
 export const adminPanelWidgets: AdminPanelWidget[] = [
@@ -626,6 +633,8 @@ export const adminPanelDashboardWidgets: string[] = [
 
 export const adminPanelControls: AdminPanelControl[] = [
   { name: "order-logs-viewer", type: "jsonEditor", module: "controls/OrderLogsViewerControl", export: "OrderLogsViewerControl", asset: "OrderLogsViewer.js" },
+  { name: "cooking-points-viewer", type: "jsonEditor", module: "controls/CookingPointsViewerControl", export: "CookingPointsViewerControl", asset: "CookingPointsViewer.js" },
+  { name: "order-dishes-viewer", type: "jsonEditor", module: "controls/OrderDishesViewerControl", export: "OrderDishesViewerControl", asset: "OrderDishesViewer.js" },
   { name: "worktime-viewer", type: "jsonEditor", module: "controls/WorktimeViewerControl", export: "WorktimeViewerControl", asset: "WorktimeViewer.js" },
   { name: "modifiers-editor", type: "jsonEditor", module: "controls/ModifiersEditorControl", export: "ModifiersEditorControl", asset: "ModifiersEditor.js" },
   { name: "tags-editor", type: "jsonEditor", module: "controls/TagsEditorControl", export: "TagsEditorControl", asset: "TagsEditor.js" },

@@ -10,7 +10,6 @@ const CITY_FIELDS = {
     slug: { type: 'string', description: 'Latin slug for addresses of the storefront.', example: 'ekaterinburg' },
     url: { type: 'string', description: 'Backend of a franchise city, when it runs its own server. Empty - this server.', example: '' },
     externalId: { type: 'string', description: 'City id in an RMS.', example: '' },
-    boundingBox: { type: 'object', description: 'Area the storefront\'s map and search keep to.', example: {} },
     customData: { type: 'object', description: 'Arbitrary JSON.', example: {} },
 };
 
