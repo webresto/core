@@ -113,6 +113,70 @@ const userText = (user: any) => {
 
 const SERVICE_TYPE_TITLES: Record<string, string> = { delivery: "Доставка", pickup: "Самовывоз", "dine-in": "В зале" };
 
+const ADDRESS_TYPE_OPTIONS: Record<string, string> = {
+  district: "District",
+  quarter: "Quarter",
+  ward: "Ward",
+  commune: "Commune",
+  street: "Street",
+  alley: "Alley",
+  house: "House",
+  building: "Building",
+  entrance: "Entrance",
+  unit: "Unit",
+  range: "House range",
+  place: "Place (address)",
+};
+const ADDRESS_TYPE_TITLES: Record<string, string> = {
+  district: "Район",
+  quarter: "Квартал",
+  ward: "Микрорайон",
+  commune: "Посёлок",
+  street: "Улица",
+  alley: "Переулок",
+  house: "Дом",
+  building: "Корпус / строение",
+  entrance: "Подъезд",
+  unit: "Помещение",
+  range: "Диапазон домов",
+  place: "Объект",
+};
+
+const PAYMENT_TYPE_OPTIONS: Record<string, string> = {
+  internal: "Internal",
+  external: "External",
+  promise: "On delivery",
+  dummy: "Test (dummy)",
+};
+const PAYMENT_TYPE_TITLES: Record<string, string> = {
+  internal: "Внутренний",
+  external: "Внешний",
+  promise: "При получении",
+  dummy: "Тестовый",
+};
+
+/** Readable option label for a customer's bonus program membership in association controls. */
+const formatBonusMembershipOption = (record: any) => {
+  if (!record || typeof record !== "object") return String(record ?? "");
+  const program = typeof record.bonusProgram === "object" ? record.bonusProgram?.name : record.bonusProgram;
+  const balance = record.balance !== undefined && record.balance !== null ? String(record.balance) : "0";
+  const status = record.isDeleted ? "удалена" : record.isActive ? "активна" : "неактивна";
+  return [program || "Бонусная программа", `баланс: ${balance}`, status].filter(Boolean).join(" · ");
+};
+
+/** Readable option label for a customer's saved delivery address in association controls. */
+const formatLocationOption = (record: any) => {
+  if (!record || typeof record !== "object") return String(record ?? "");
+  const base = record.formatted || record.name || record.id || "";
+  const details = [
+    record.apartment ? `кв. ${record.apartment}` : "",
+    record.entrance ? `подъезд ${record.entrance}` : "",
+    record.floor ? `этаж ${record.floor}` : "",
+  ].filter(Boolean).join(", ");
+  const prefix = record.isDefault ? "★ " : "";
+  return `${prefix}${details ? `${base} (${details})` : base}`;
+};
+
 /**
  * The kitchens of an order are ids, and a list hands `displayModifier` the value only: their titles
  * come from a copy of the places, read again in the background once it is a minute old.
@@ -181,12 +245,6 @@ export const models = {
       orderCount: { inlineEditable: false },
       verified: { title: "Phone verified" },
       isDeleted: { title: "Deleted" },
-      history: hiddenField,
-      locations: hiddenField,
-      devices: hiddenField,
-      favorites: hiddenField,
-      bonusProgram: hiddenField,
-      identities: hiddenField,
     },
     list: {
       fields: onlyFields("User", {
@@ -201,59 +259,109 @@ export const models = {
       }),
     },
     edit: {
-      fields: {
-        id: hiddenField,
-        firstName: true,
-        lastName: true,
-        sex: true,
-        email: true,
-        phone: true,
-        birthday: true,
-        verified: { title: 'Phone verified', disabled: true },
-        primaryPhone: hiddenField,
-        allRequiredCustomFieldsAreFilled: true,
-        temporaryCode: hiddenField,
-        orderCount: true,
-        isDeleted: true,
-        customFields: true,
-        customData: true,
-        createdAt: hiddenField,
-        updatedAt: hiddenField,
-        history: hiddenField,
-        locations: hiddenField,
-        devices: hiddenField,
-        favorites: hiddenField,
-        bonusProgram: hiddenField,
-        identities: hiddenField,
-      }
+      fields: onlyFields("User", {
+        firstName: {
+          title: "First name",
+          tooltip: "Customer first name.",
+        },
+        lastName: {
+          title: "Last name",
+          tooltip: "Customer last name.",
+        },
+        phone: {
+          title: "Phone",
+          type: "json",
+          disabled: true,
+          tooltip: "Primary phone number linked to the account (managed by auth identities).",
+        },
+        verified: {
+          title: "Phone verified",
+          disabled: true,
+          tooltip: "Whether the customer's phone number has been verified.",
+        },
+        email: {
+          title: "Email",
+          tooltip: "Customer contact email address.",
+        },
+        birthday: {
+          title: "Birthday",
+          tooltip: "Date of birth in YYYY-MM-DD format.",
+        },
+        orderCount: {
+          title: "Order count",
+          disabled: true,
+          tooltip: "Total number of orders placed by the customer.",
+        },
+        bonusProgram: {
+          title: "Bonus programs",
+          displayModifier: formatBonusMembershipOption,
+          tooltip: "Customer memberships in bonus programs. Use the link icon to open or edit a membership.",
+        },
+        locations: {
+          title: "Saved addresses",
+          displayModifier: formatLocationOption,
+          tooltip: "Delivery addresses saved by the customer. Use the link icon to open or edit an address.",
+        },
+        isDeleted: {
+          title: "Deleted",
+          tooltip: "Soft-deleted customer account cannot log in.",
+        },
+        customFields: {
+          title: "Custom fields",
+          type: "json",
+          tooltip: "Custom profile fields filled by the customer.",
+        },
+        customData: {
+          title: "Custom data",
+          type: "json",
+          disabled: true,
+          tooltip: "Additional metadata attached by modules or integrations.",
+        },
+      }),
+      entityModifier(data: Record<string, unknown>) {
+        // Strip read-only projections and 1-to-many child collections (whose `user` FK is required
+        // in Waterline; child records are edited or created directly through their own relation drawer).
+        const next = { ...data };
+        for (const key of ["phone", "verified", "orderCount", "customData", "bonusProgram", "locations"]) {
+          delete next[key];
+        }
+        return next;
+      },
     },
     add: {
-      fields: {
-        id: hiddenField,
-        firstName: true,
-        lastName: true,
-        sex: true,
-        email: true,
-        phone: true,
-        birthday: true,
-        verified: { title: 'Phone verified', disabled: true },
-        primaryPhone: hiddenField,
-        allRequiredCustomFieldsAreFilled: true,
-        temporaryCode: hiddenField,
-        orderCount: hiddenField,
-        isDeleted: true,
-        customFields: true,
-        customData: true,
-        createdAt: hiddenField,
-        updatedAt: hiddenField,
-        history: hiddenField,
-        locations: hiddenField,
-        devices: hiddenField,
-        favorites: hiddenField,
-        bonusProgram: hiddenField,
-        identities: hiddenField,
-      }
-    }
+      fields: onlyFields("User", {
+        firstName: {
+          title: "First name",
+          tooltip: "Customer first name.",
+        },
+        lastName: {
+          title: "Last name",
+          tooltip: "Customer last name.",
+        },
+        phone: {
+          title: "Phone",
+          type: "json",
+          tooltip: "Phone object with country code and number, e.g. {\"code\": \"+7\", \"number\": \"9001234567\"}.",
+        },
+        email: {
+          title: "Email",
+          tooltip: "Customer contact email address.",
+        },
+        birthday: {
+          title: "Birthday",
+          tooltip: "Date of birth in YYYY-MM-DD format.",
+        },
+        isDeleted: {
+          title: "Deleted",
+          tooltip: "Soft-deleted customer account cannot log in.",
+        },
+        customFields: {
+          title: "Custom fields",
+          type: "json",
+          tooltip: "Custom profile fields filled by the customer.",
+        },
+      }),
+    },
   },
   dish: {
     model: 'dish',
@@ -448,6 +556,120 @@ export const models = {
         sortOrder: { title: "Sorting order" },
       }),
     },
+    edit: {
+      fields: onlyFields("BonusProgram", {
+        name: {
+          title: "Program name",
+          tooltip: "Bonus program title shown to customers.",
+        },
+        enable: {
+          title: "Enabled",
+          tooltip: "Whether this bonus program is active on the storefront.",
+        },
+        automaticUserRegistration: {
+          title: "Auto registration",
+          tooltip: "Automatically enroll new customers in this bonus program.",
+        },
+        exchangeRate: {
+          title: "Exchange rate",
+          tooltip: "Conversion rate between bonus points and order currency.",
+        },
+        coveragePercentage: {
+          title: "Max coverage, %",
+          tooltip: "Maximum share of an order payable with bonuses (0..1, e.g. 0.5 = 50%; entering 50 converts to 0.5).",
+        },
+        decimals: {
+          title: "Decimals",
+          tooltip: "Number of decimal places for bonus balances.",
+        },
+        sortOrder: {
+          title: "Sorting order",
+          tooltip: "Display order among bonus programs.",
+        },
+        description: {
+          title: "Description",
+          type: "text",
+          tooltip: "Short description of the bonus program rules.",
+        },
+        iconLink: {
+          title: "Icon link",
+          tooltip: "URL of the bonus program icon.",
+        },
+        detailInfoLink: {
+          title: "Details link",
+          tooltip: "URL to a page with full bonus program terms.",
+        },
+        adapter: {
+          title: "Adapter",
+          disabled: true,
+          tooltip: "Technical adapter code linking this record to a bonus module.",
+        },
+        externalId: {
+          title: "External ID",
+          disabled: true,
+          tooltip: "Program identifier in the external loyalty system.",
+        },
+        customData: {
+          title: "Custom data",
+          type: "json",
+          disabled: true,
+          tooltip: "Additional metadata attached by modules or integrations.",
+        },
+      }),
+    },
+    add: {
+      fields: onlyFields("BonusProgram", {
+        name: {
+          title: "Program name",
+          tooltip: "Bonus program title shown to customers.",
+        },
+        adapter: {
+          title: "Adapter",
+          tooltip: "Technical adapter code linking this record to a bonus module.",
+        },
+        enable: {
+          title: "Enabled",
+          tooltip: "Whether this bonus program is active on the storefront.",
+        },
+        automaticUserRegistration: {
+          title: "Auto registration",
+          tooltip: "Automatically enroll new customers in this bonus program.",
+        },
+        exchangeRate: {
+          title: "Exchange rate",
+          tooltip: "Conversion rate between bonus points and order currency.",
+        },
+        coveragePercentage: {
+          title: "Max coverage, %",
+          tooltip: "Maximum share of an order payable with bonuses (0..1, e.g. 0.5 = 50%; entering 50 converts to 0.5).",
+        },
+        decimals: {
+          title: "Decimals",
+          tooltip: "Number of decimal places for bonus balances.",
+        },
+        sortOrder: {
+          title: "Sorting order",
+          tooltip: "Display order among bonus programs.",
+        },
+        description: {
+          title: "Description",
+          type: "text",
+          tooltip: "Short description of the bonus program rules.",
+        },
+        iconLink: {
+          title: "Icon link",
+          tooltip: "URL of the bonus program icon.",
+        },
+        detailInfoLink: {
+          title: "Details link",
+          tooltip: "URL to a page with full bonus program terms.",
+        },
+        externalId: {
+          title: "External ID",
+          tooltip: "Program identifier in the external loyalty system.",
+        },
+      }),
+    },
   },
   userbonusprogram: {
     model: 'userbonusprogram',
@@ -471,11 +693,94 @@ export const models = {
         externalId: hiddenFilter("External ID"),
       }),
     },
+    edit: {
+      fields: onlyFields("UserBonusProgram", {
+        user: {
+          title: "Customer",
+          disabled: true,
+          displayModifier: userText,
+          tooltip: "Customer participating in the bonus program.",
+        },
+        bonusProgram: {
+          title: "Bonus program",
+          disabled: true,
+          tooltip: "Bonus program this membership belongs to.",
+        },
+        balance: {
+          title: "Balance",
+          tooltip: "Current bonus point balance of the customer.",
+        },
+        isActive: {
+          title: "Active",
+          tooltip: "Whether the customer can earn and spend bonuses in this program.",
+        },
+        isDeleted: {
+          title: "Deleted",
+          tooltip: "Customer has left this bonus program.",
+        },
+        externalCustomerId: {
+          title: "External customer ID",
+          disabled: true,
+          tooltip: "Customer identifier in the external loyalty system.",
+        },
+        externalId: {
+          title: "External ID",
+          disabled: true,
+          tooltip: "Membership identifier in the external loyalty system.",
+        },
+        syncedToTime: {
+          title: "Synced at",
+          disabled: true,
+          tooltip: "Timestamp of the last balance synchronization with the external system.",
+        },
+        customData: {
+          title: "Custom data",
+          type: "json",
+          disabled: true,
+          tooltip: "Additional metadata attached by modules or integrations.",
+        },
+      }),
+    },
+    add: {
+      fields: onlyFields("UserBonusProgram", {
+        user: {
+          title: "Customer",
+          displayModifier: userText,
+          tooltip: "Customer participating in the bonus program.",
+        },
+        bonusProgram: {
+          title: "Bonus program",
+          tooltip: "Bonus program this membership belongs to.",
+        },
+        balance: {
+          title: "Balance",
+          tooltip: "Current bonus point balance of the customer.",
+        },
+        isActive: {
+          title: "Active",
+          tooltip: "Whether the customer can earn and spend bonuses in this program.",
+        },
+        isDeleted: {
+          title: "Deleted",
+          tooltip: "Customer has left this bonus program.",
+        },
+        externalCustomerId: {
+          title: "External customer ID",
+          tooltip: "Customer identifier in the external loyalty system.",
+        },
+        externalId: {
+          title: "External ID",
+          tooltip: "Membership identifier in the external loyalty system.",
+        },
+      }),
+    },
   },
   userbonustransaction: {
     model: 'userbonustransaction',
     title: 'Userbonus transactions',
     icon: 'swap_horiz',
+    add: false,
+    remove: false,
     filters: onlyFilterFields("UserBonusTransaction", ["amount", "isNegative", "canceled", "isStable", "comment", "group", "externalId", "createdAt"]),
     fields: {
       amount: { inlineEditable: false },
@@ -501,6 +806,73 @@ export const models = {
         externalId: hiddenFilter("External ID"),
       }),
     },
+    edit: {
+      fields: onlyFields("UserBonusTransaction", {
+        user: {
+          title: "Customer",
+          disabled: true,
+          displayModifier: userText,
+          tooltip: "Customer whose bonus balance was affected.",
+        },
+        bonusProgram: {
+          title: "Bonus program",
+          disabled: true,
+          tooltip: "Bonus program this transaction belongs to.",
+        },
+        amount: {
+          title: "Bonus amount",
+          disabled: true,
+          tooltip: "Number of bonus points credited or debited.",
+        },
+        isNegative: {
+          title: "Write-off",
+          disabled: true,
+          tooltip: "Enabled for bonus write-offs (spending); disabled for accruals.",
+        },
+        comment: {
+          title: "Comment",
+          type: "text",
+          disabled: true,
+          tooltip: "Reason or description of the bonus transaction.",
+        },
+        canceled: {
+          title: "Canceled",
+          disabled: true,
+          tooltip: "Whether this transaction was canceled.",
+        },
+        isStable: {
+          title: "Confirmed",
+          disabled: true,
+          tooltip: "Transaction was confirmed by the bonus adapter without errors.",
+        },
+        isDeleted: {
+          title: "Deleted",
+          disabled: true,
+          tooltip: "Whether this transaction is marked as deleted.",
+        },
+        group: {
+          title: "Group",
+          disabled: true,
+          tooltip: "Grouping label or badge for the transaction.",
+        },
+        time: {
+          title: "Transaction time",
+          disabled: true,
+          tooltip: "UTC timestamp when the transaction occurred.",
+        },
+        externalId: {
+          title: "External ID",
+          disabled: true,
+          tooltip: "Transaction identifier in the external loyalty system.",
+        },
+        customData: {
+          title: "Custom data",
+          type: "json",
+          disabled: true,
+          tooltip: "Additional metadata attached by modules or integrations.",
+        },
+      }),
+    },
   },
   // These models are relation targets of Customer's technical fields. Adminizer
   // resolves associations before it applies `visible: false`, so register them
@@ -513,7 +885,133 @@ export const models = {
   CustomerLocation: {
     model: 'userlocation',
     title: 'Customer locations',
+    titleField: 'formatted',
     navbar: { visible: false },
+    edit: {
+      fields: onlyFields("UserLocation", {
+        user: {
+          title: "Customer",
+          disabled: true,
+          displayModifier: userText,
+          tooltip: "Customer who owns this saved address.",
+        },
+        name: {
+          title: "Address label",
+          tooltip: "Short label shown to the customer (defaults to the full address).",
+        },
+        formatted: {
+          title: "Formatted address",
+          tooltip: "Full formatted delivery address string.",
+        },
+        city: {
+          title: "City",
+          tooltip: "City name of the delivery address.",
+        },
+        home: {
+          title: "House",
+          tooltip: "House or building number.",
+        },
+        housing: {
+          title: "Building",
+          tooltip: "Housing or building suffix.",
+        },
+        apartment: {
+          title: "Apartment",
+          tooltip: "Apartment or office number.",
+        },
+        entrance: {
+          title: "Entrance",
+          tooltip: "Entrance number.",
+        },
+        floor: {
+          title: "Floor",
+          tooltip: "Floor number.",
+        },
+        doorphone: {
+          title: "Doorphone",
+          tooltip: "Intercom / doorphone code.",
+        },
+        comment: {
+          title: "Comment",
+          type: "text",
+          tooltip: "Delivery instructions for the courier.",
+        },
+        isDefault: {
+          title: "Default address",
+          tooltip: "Whether this address is selected by default for the customer.",
+        },
+        coordinate: {
+          title: "Coordinates",
+          type: "json",
+          tooltip: "Geographic coordinates (latitude and longitude) of the address.",
+        },
+        customData: {
+          title: "Custom data",
+          type: "json",
+          disabled: true,
+          tooltip: "Additional metadata attached by modules or integrations.",
+        },
+      }),
+    },
+    add: {
+      fields: onlyFields("UserLocation", {
+        user: {
+          title: "Customer",
+          displayModifier: userText,
+          tooltip: "Customer who owns this saved address.",
+        },
+        name: {
+          title: "Address label",
+          tooltip: "Short label shown to the customer (defaults to the full address).",
+        },
+        formatted: {
+          title: "Formatted address",
+          tooltip: "Full formatted delivery address string.",
+        },
+        city: {
+          title: "City",
+          tooltip: "City name of the delivery address.",
+        },
+        home: {
+          title: "House",
+          tooltip: "House or building number.",
+        },
+        housing: {
+          title: "Building",
+          tooltip: "Housing or building suffix.",
+        },
+        apartment: {
+          title: "Apartment",
+          tooltip: "Apartment or office number.",
+        },
+        entrance: {
+          title: "Entrance",
+          tooltip: "Entrance number.",
+        },
+        floor: {
+          title: "Floor",
+          tooltip: "Floor number.",
+        },
+        doorphone: {
+          title: "Doorphone",
+          tooltip: "Intercom / doorphone code.",
+        },
+        comment: {
+          title: "Comment",
+          type: "text",
+          tooltip: "Delivery instructions for the courier.",
+        },
+        isDefault: {
+          title: "Default address",
+          tooltip: "Whether this address is selected by default for the customer.",
+        },
+        coordinate: {
+          title: "Coordinates",
+          type: "json",
+          tooltip: "Geographic coordinates (latitude and longitude) of the address.",
+        },
+      }),
+    },
   },
   ExternalIdentity: {
     model: 'authidentity',
@@ -560,14 +1058,111 @@ export const models = {
       }),
     },
     edit: {
-      fields: {
+      fields: onlyFields("Place", {
+        title: {
+          title: "Place name",
+          tooltip: "Restaurant, kitchen, or pickup point name.",
+        },
+        city: {
+          title: "City",
+          tooltip: "City this point belongs to.",
+        },
+        address: {
+          title: "Address",
+          tooltip: "Street address of the point.",
+        },
+        phone: {
+          title: "Phone",
+          tooltip: "Contact phone number of this point.",
+        },
+        enable: {
+          title: "Enabled",
+          tooltip: "Whether this point is active and accepts orders.",
+        },
+        isCookingPoint: {
+          title: "Cooking point",
+          tooltip: "Whether this point prepares delivery and pickup orders.",
+        },
+        isPickupPoint: {
+          title: "Pickup point",
+          tooltip: "Whether customers can pick up orders at this point.",
+        },
+        hasDiningArea: {
+          title: "Dining area",
+          tooltip: "Whether this point has a dining room for dine-in orders.",
+        },
+        order: {
+          title: "Sorting order",
+          tooltip: "Display order of this point in lists.",
+        },
         worktime: worktimeEditField,
-      }
+        coordinate: {
+          title: "Coordinates",
+          type: "json",
+          tooltip: "Geographic coordinates ({ lat, lon }) used for delivery routing.",
+        },
+        rmsId: {
+          title: "ERP code",
+          disabled: true,
+          tooltip: "Point or terminal identifier in the external ERP/RMS.",
+        },
+        customData: {
+          title: "Custom data",
+          type: "json",
+          disabled: true,
+          tooltip: "Additional metadata attached by modules or integrations.",
+        },
+      }),
     },
     add: {
-      fields: {
+      fields: onlyFields("Place", {
+        title: {
+          title: "Place name",
+          tooltip: "Restaurant, kitchen, or pickup point name.",
+        },
+        city: {
+          title: "City",
+          tooltip: "City this point belongs to.",
+        },
+        address: {
+          title: "Address",
+          tooltip: "Street address of the point.",
+        },
+        phone: {
+          title: "Phone",
+          tooltip: "Contact phone number of this point.",
+        },
+        enable: {
+          title: "Enabled",
+          tooltip: "Whether this point is active and accepts orders.",
+        },
+        isCookingPoint: {
+          title: "Cooking point",
+          tooltip: "Whether this point prepares delivery and pickup orders.",
+        },
+        isPickupPoint: {
+          title: "Pickup point",
+          tooltip: "Whether customers can pick up orders at this point.",
+        },
+        hasDiningArea: {
+          title: "Dining area",
+          tooltip: "Whether this point has a dining room for dine-in orders.",
+        },
+        order: {
+          title: "Sorting order",
+          tooltip: "Display order of this point in lists.",
+        },
         worktime: worktimeEditField,
-      }
+        coordinate: {
+          title: "Coordinates",
+          type: "json",
+          tooltip: "Geographic coordinates ({ lat, lon }) used for delivery routing.",
+        },
+        rmsId: {
+          title: "ERP code",
+          tooltip: "Point or terminal identifier in the external ERP/RMS.",
+        },
+      }),
     },
   },
   address: {
@@ -576,7 +1171,7 @@ export const models = {
     icon: 'location_on',
     filters: onlyFilterFields("Address", ["name", "type", "externalId"]),
     fields: {
-      type: { inlineEditable: false },
+      type: { inlineEditable: false, type: "select", isIn: ADDRESS_TYPE_OPTIONS },
       externalId: { inlineEditable: false },
       // A house a geocoder found, kept so it is not paid for twice: the operator
       // tells it from ours here and deletes a wrong one like any row.
@@ -585,7 +1180,12 @@ export const models = {
     list: {
       fields: onlyFields("Address", {
         name: { title: "Address name" },
-        type: { title: "Address type" },
+        type: {
+          title: "Address type",
+          type: "select",
+          isIn: ADDRESS_TYPE_OPTIONS,
+          displayModifier: (value: string) => ADDRESS_TYPE_TITLES[value] ?? value,
+        },
         city: { title: "City" },
         parent: { title: "Parent" },
         cache: {
@@ -611,6 +1211,101 @@ export const models = {
         ],
       },
     },
+    edit: {
+      fields: onlyFields("Address", {
+        name: {
+          title: "Address name",
+          tooltip: "Display name of the address node (street name, house number, etc.).",
+        },
+        type: {
+          title: "Address type",
+          type: "select",
+          isIn: ADDRESS_TYPE_OPTIONS,
+          tooltip: "Hierarchy level of this address node (street, house, district, etc.).",
+        },
+        city: {
+          title: "City",
+          tooltip: "City catalog this address belongs to.",
+        },
+        parent: {
+          title: "Parent",
+          tooltip: "Parent address node (e.g. street for a house). Empty for top-level nodes.",
+        },
+        names: {
+          title: "Alternative names",
+          type: "json",
+          tooltip: "Aliases, former names, or spelling variants used during address search.",
+        },
+        point: {
+          title: "Coordinates",
+          type: "json",
+          tooltip: "Point coordinates ({ lat, lon }) for houses and delivery points.",
+        },
+        lo: {
+          title: "Range start",
+          tooltip: "First house number for a range node (leave empty for non-range types).",
+        },
+        hi: {
+          title: "Range end",
+          tooltip: "Last house number for a range node (leave empty for non-range types).",
+        },
+        externalId: {
+          title: "External ID",
+          disabled: true,
+          tooltip: "Street or address identifier in the external ERP/RMS.",
+        },
+        cache: {
+          title: "Found by a geocoder",
+          type: "json",
+          disabled: true,
+          tooltip: "Geocoder metadata if this address was cached automatically.",
+        },
+      }),
+    },
+    add: {
+      fields: onlyFields("Address", {
+        name: {
+          title: "Address name",
+          tooltip: "Display name of the address node (street name, house number, etc.).",
+        },
+        type: {
+          title: "Address type",
+          type: "select",
+          isIn: ADDRESS_TYPE_OPTIONS,
+          tooltip: "Hierarchy level of this address node (street, house, district, etc.).",
+        },
+        city: {
+          title: "City",
+          tooltip: "City catalog this address belongs to.",
+        },
+        parent: {
+          title: "Parent",
+          tooltip: "Parent address node (e.g. street for a house). Empty for top-level nodes.",
+        },
+        names: {
+          title: "Alternative names",
+          type: "json",
+          tooltip: "Aliases, former names, or spelling variants used during address search.",
+        },
+        point: {
+          title: "Coordinates",
+          type: "json",
+          tooltip: "Point coordinates ({ lat, lon }) for houses and delivery points.",
+        },
+        lo: {
+          title: "Range start",
+          tooltip: "First house number for a range node (leave empty for non-range types).",
+        },
+        hi: {
+          title: "Range end",
+          tooltip: "Last house number for a range node (leave empty for non-range types).",
+        },
+        externalId: {
+          title: "External ID",
+          tooltip: "Street or address identifier in the external ERP/RMS.",
+        },
+      }),
+    },
   },
   // A city is what an address is resolved in, what a zone belongs to and what a
   // map link is pasted for; none of that could be reached without one.
@@ -629,13 +1324,68 @@ export const models = {
         places: { title: "Places" },
       }),
     },
+    edit: {
+      fields: onlyFields("City", {
+        name: {
+          title: "City name",
+          tooltip: "City name shown on the storefront.",
+        },
+        slug: {
+          title: "City slug",
+          tooltip: "URL-friendly city identifier.",
+        },
+        url: {
+          title: "Backend URL",
+          tooltip: "Backend base URL for this city in multi-city installations (empty on single-server setup).",
+        },
+        isDeleted: {
+          title: "Deleted",
+          tooltip: "Soft-deleted city is hidden from the storefront.",
+        },
+        externalId: {
+          title: "External ID",
+          disabled: true,
+          tooltip: "City identifier in the external ERP/RMS.",
+        },
+        customData: {
+          title: "Custom data",
+          type: "json",
+          disabled: true,
+          tooltip: "Additional metadata attached by modules or integrations.",
+        },
+      }),
+    },
+    add: {
+      fields: onlyFields("City", {
+        name: {
+          title: "City name",
+          tooltip: "City name shown on the storefront.",
+        },
+        slug: {
+          title: "City slug",
+          tooltip: "URL-friendly city identifier.",
+        },
+        url: {
+          title: "Backend URL",
+          tooltip: "Backend base URL for this city in multi-city installations (empty on single-server setup).",
+        },
+        isDeleted: {
+          title: "Deleted",
+          tooltip: "Soft-deleted city is hidden from the storefront.",
+        },
+        externalId: {
+          title: "External ID",
+          tooltip: "City identifier in the external ERP/RMS.",
+        },
+      }),
+    },
   },
   paymentMethod: {
     model: 'paymentmethod',
     title: 'Payment method',
     icon: 'payment',
     fields: {
-      type: { inlineEditable: false },
+      type: { inlineEditable: false, type: "select", isIn: PAYMENT_TYPE_OPTIONS },
       isCash: { inlineEditable: false },
       adapter: { inlineEditable: false },
       sortOrder: { inlineEditable: false },
@@ -644,12 +1394,103 @@ export const models = {
     list: {
       fields: onlyFields("PaymentMethod", {
         title: { title: "Payment method name" },
-        type: { title: "Type" },
+        type: {
+          title: "Type",
+          type: "select",
+          isIn: PAYMENT_TYPE_OPTIONS,
+          displayModifier: (value: string) => PAYMENT_TYPE_TITLES[value] ?? value,
+        },
         isCash: { title: "Cash" },
         adapter: { title: "Adapter" },
         enable: { title: "Enabled" },
         sortOrder: { title: "Sorting order" },
         externalId: { title: "External ID" },
+      }),
+    },
+    edit: {
+      fields: onlyFields("PaymentMethod", {
+        title: {
+          title: "Payment method name",
+          tooltip: "Payment method name shown to customers at checkout.",
+        },
+        type: {
+          title: "Type",
+          type: "select",
+          isIn: PAYMENT_TYPE_OPTIONS,
+          tooltip: "Payment processing type: internal, external gateway, on delivery, or test.",
+        },
+        enable: {
+          title: "Enabled",
+          tooltip: "Whether this payment method is available at checkout.",
+        },
+        isCash: {
+          title: "Cash",
+          tooltip: "Marks this payment method as cash payment.",
+        },
+        sortOrder: {
+          title: "Sorting order",
+          tooltip: "Display order of this payment method at checkout.",
+        },
+        description: {
+          title: "Description",
+          type: "text",
+          tooltip: "Additional note about this payment method shown to customers.",
+        },
+        adapter: {
+          title: "Adapter",
+          disabled: true,
+          tooltip: "Technical payment adapter identifier.",
+        },
+        externalId: {
+          title: "External ID",
+          disabled: true,
+          tooltip: "Payment method identifier in the external ERP/RMS.",
+        },
+        customData: {
+          title: "Custom data",
+          type: "json",
+          disabled: true,
+          tooltip: "Additional metadata attached by modules or integrations.",
+        },
+      }),
+    },
+    add: {
+      fields: onlyFields("PaymentMethod", {
+        title: {
+          title: "Payment method name",
+          tooltip: "Payment method name shown to customers at checkout.",
+        },
+        type: {
+          title: "Type",
+          type: "select",
+          isIn: PAYMENT_TYPE_OPTIONS,
+          tooltip: "Payment processing type: internal, external gateway, on delivery, or test.",
+        },
+        adapter: {
+          title: "Adapter",
+          tooltip: "Technical payment adapter identifier (optional for on-delivery and test types).",
+        },
+        enable: {
+          title: "Enabled",
+          tooltip: "Whether this payment method is available at checkout.",
+        },
+        isCash: {
+          title: "Cash",
+          tooltip: "Marks this payment method as cash payment.",
+        },
+        sortOrder: {
+          title: "Sorting order",
+          tooltip: "Display order of this payment method at checkout.",
+        },
+        description: {
+          title: "Description",
+          type: "text",
+          tooltip: "Additional note about this payment method shown to customers.",
+        },
+        externalId: {
+          title: "External ID",
+          tooltip: "Payment method identifier in the external ERP/RMS.",
+        },
       }),
     },
   },
