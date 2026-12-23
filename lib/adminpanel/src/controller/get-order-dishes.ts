@@ -27,14 +27,50 @@ export default async function GetOrderDishesController(req: any, res: any) {
       .populate("cookingPoint")
       .sort("createdAt ASC");
 
+    // Modifiers in OrderDish.modifiers store dish ids/rmsIds without populated dish objects,
+    // so resolve their names in a single batch query.
+    const modIds = new Set<string>();
+    const modRmsIds = new Set<string>();
+    for (const row of rows || []) {
+      if (!Array.isArray((row as any)?.modifiers)) continue;
+      for (const mod of (row as any).modifiers) {
+        if (mod?.id) modIds.add(String(mod.id));
+        if (mod?.rmsId) modRmsIds.add(String(mod.rmsId));
+      }
+    }
+
+    const modNameById = new Map<string, string>();
+    const modNameByRmsId = new Map<string, string>();
+    const modOr: Record<string, any>[] = [];
+    if (modIds.size > 0) modOr.push({ id: Array.from(modIds) });
+    if (modRmsIds.size > 0) modOr.push({ rmsId: Array.from(modRmsIds) });
+    if (modOr.length > 0) {
+      const modDishes = await Dish.find!({ where: { or: modOr } } as any);
+      for (const d of modDishes || []) {
+        const label = String((d as any).name || (d as any).title || "");
+        if (!label) continue;
+        if (d.id) modNameById.set(String(d.id), label);
+        if ((d as any).rmsId) modNameByRmsId.set(String((d as any).rmsId), label);
+      }
+    }
+
     const items = (rows || []).map((row: any) => {
       const dish = row?.dish && typeof row.dish === "object" ? row.dish : null;
       const cookingPoint = row?.cookingPoint && typeof row.cookingPoint === "object" ? row.cookingPoint : null;
       const modifiers = Array.isArray(row?.modifiers)
         ? row.modifiers.map((mod: any) => {
             const modDish = mod?.dish && typeof mod.dish === "object" ? mod.dish : null;
+            const resolvedName =
+              modDish?.name ||
+              modDish?.title ||
+              mod?.name ||
+              (mod?.id ? modNameById.get(String(mod.id)) : undefined) ||
+              (mod?.rmsId ? modNameByRmsId.get(String(mod.rmsId)) : undefined) ||
+              mod?.rmsId ||
+              mod?.id ||
+              "-";
             return {
-              name: String(modDish?.name || modDish?.title || mod?.name || mod?.rmsId || mod?.id || "-"),
+              name: String(resolvedName),
               amount: asNumber(mod?.amount, 1),
               price: asNumber(mod?.price ?? mod?.itemPrice ?? mod?.cost, 0),
             };

@@ -157,6 +157,15 @@ export class OrderConfig {
       tooltip: "How the customer receives the order: delivery, pickup, or dine-in.",
     },
     cookingPoints: cookingPointsField,
+    logs: {
+      title: "Order logs",
+      type: "json",
+      disabled: true,
+      tooltip: "Chronological order log viewer with level filters.",
+      options: {
+        name: "order-logs-viewer",
+      },
+    },
     pickupPoint: {
       title: "Pickup point",
       disabled: true,
@@ -382,21 +391,12 @@ export class OrderConfig {
       tooltip: "Raw order payload returned by the external ERP/RMS.",
     },
 
-    // --- Custom data & logs ---
+    // --- Custom data ---
     customData: {
       title: "Custom data",
       type: "json",
       disabled: true,
       tooltip: "Additional module metadata attached to the order.",
-    },
-    logs: {
-      title: "Order logs",
-      type: "json",
-      disabled: true,
-      tooltip: "Chronological order log viewer with level filters.",
-      options: {
-        name: "order-logs-viewer",
-      },
     },
 
     // --- Hidden technical / deprecated fields ---
