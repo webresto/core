@@ -591,12 +591,10 @@ export const adminPanelAccessTokens: AdminPanelAccessToken[] = [
 
 /**
  * Sidebar entries that are not module pages: the product catalog (an Adminizer catalog, not a
- * route of ours) and the storefront preview.
+ * route of ours).
  */
 export const adminPanelNavbarLinks: AdminPanelNavbarLink[] = [
   { id: "restoapp-catalog", title: "Products", linkType: "admin", link: "/catalog/products", icon: "book", accessRightsToken: "catalog-products", section: "Catalog" },
-  // the catalog's look at the site; the others open it from the dashboard (widget site-link)
-  { id: "restoapp-catalog-preview", title: "Preview", linkType: "absolute", link: "/menu", icon: "web", accessRightsToken: "catalog-products", section: "Catalog" },
 ];
 
 export const adminPanelWidgets: AdminPanelWidget[] = [
