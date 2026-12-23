@@ -53,6 +53,8 @@ declare global {
   type ResType = sails.Response;
 
   interface SettingList {
+    /** Allows directly editing order status, paid flag, and cookingPoints in the admin order form. */
+    ADMIN_ORDER_DIRECT_EDIT: boolean
     /** The common set of the cart's recommendations: dish ids, in order (`lib/menu/recommendations.ts`). */
     RECOMMENDED_FORCE_DISHES: string[]
     /** Sections linked to dishes for the cart's recommendations: `{ [dishId]: groupId[] }` (`lib/menu/recommendations.ts`). */

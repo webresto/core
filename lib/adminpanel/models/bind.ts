@@ -519,6 +519,25 @@ export const models = {
     title: 'External identities',
     navbar: { visible: false },
   },
+  OrderDish: {
+    model: 'orderdish',
+    title: 'Order dishes',
+    navbar: { visible: false },
+    list: false,
+    add: false,
+    edit: false,
+    remove: false,
+  },
+  OrderPromotionCode: {
+    model: 'promotioncode',
+    title: 'Promo code',
+    titleField: 'code',
+    navbar: { visible: false },
+    list: false,
+    add: false,
+    edit: false,
+    remove: false,
+  },
   // Promotion & PromotionCode bare CRUD pages are replaced by the Marketing module
   // (Promo codes + Promotions), registered in hook/bindAdminpanel.ts.
   place: {

@@ -18,6 +18,8 @@
 export const ADMIN_MODULE_ENTRIES = {
   StockManager: "src/stock-manager.jsx",
   OrderLogsViewer: "src/controls/order-logs-viewer.jsx",
+  CookingPointsViewer: "src/controls/cooking-points-viewer.jsx",
+  OrderDishesViewer: "src/controls/order-dishes-viewer.jsx",
   WorktimeViewer: "src/controls/worktime-viewer.jsx",
   ModifiersEditor: "src/controls/modifiers-editor.jsx",
   TagsEditor: "src/controls/tags-editor.jsx",
