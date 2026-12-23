@@ -306,6 +306,7 @@ export const models = {
     model: 'userdevice',
     title: 'User Devices',
     icon: 'devices',
+    navbar: { visible: false },
     remove: false,
     list: {
       fields: {
@@ -464,6 +465,7 @@ export const models = {
     model: 'mediafile',
     title: 'Media Files',
     icon: 'image',
+    navbar: { visible: false },
     list: {
       fields: {
         id: true,
@@ -477,6 +479,7 @@ export const models = {
     model: "notification",
     title: "Notifications",
     icon: "notifications",
+    navbar: { visible: false },
     list: NotificationConfig.list(),
     edit: NotificationConfig.edit(),
     remove: false,
