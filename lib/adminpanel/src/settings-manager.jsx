@@ -267,6 +267,62 @@ function StringEditor({ value, onChange, readOnly, schema, secret, t }) {
   );
 }
 
+function CutleryDishEditor({ value, onChange, readOnly, t }) {
+  const [query, setQuery] = useState('');
+  const [chosen, setChosen] = useState(null);
+  const [results, setResults] = useState(null);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    setChosen(null);
+    if (!value) return;
+    let active = true;
+    apiGet(`/core/settings-manager/cutlery-dishes?id=${encodeURIComponent(value)}`)
+      .then(dishes => { if (active) setChosen(dishes[0] ?? null); })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [value]);
+
+  useEffect(() => {
+    setResults(null);
+    setError('');
+    if (readOnly || !query.trim()) return;
+    let active = true;
+    const timer = setTimeout(async () => {
+      try {
+        const dishes = await apiGet(`/core/settings-manager/cutlery-dishes?q=${encodeURIComponent(query.trim())}`);
+        if (active) setResults(dishes);
+      } catch (error) {
+        if (active) setError(error.message);
+      }
+    }, 250);
+    return () => { active = false; clearTimeout(timer); };
+  }, [query, readOnly]);
+
+  return (
+    <div className="flex flex-col gap-2">
+      {value && <div className="flex items-center gap-2 text-sm">
+        <span>{chosen?.name || value}{chosen?.code ? ` · ${chosen.code}` : ''}</span>
+        {!readOnly && <Button type="button" size="sm" variant="ghost" onClick={() => onChange('')} aria-label={t('Clear')}>
+          <X className="size-4" />
+        </Button>}
+      </div>}
+      {!readOnly && <Input value={query} onChange={event => setQuery(event.target.value)}
+        aria-label={t('Search dishes…')} placeholder={t('Search dishes…')} />}
+      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+      {results?.length === 0 && <p className="text-sm text-muted-foreground">{t('No dishes found')}</p>}
+      {!!results?.length && <ul className="max-h-52 overflow-auto rounded-md border">
+        {results.map(dish => <li key={dish.id}>
+          <Button type="button" variant="ghost" className="w-full justify-start"
+            onClick={() => { onChange(dish.id); setQuery(''); }}>
+            {dish.name}{dish.code ? ` · ${dish.code}` : ''}
+          </Button>
+        </li>)}
+      </ul>}
+    </div>
+  );
+}
+
 function NumberEditor({ value, onChange, readOnly, schema, t }) {
   if (Array.isArray(schema?.enum)) {
     return <EnumEditor value={value} schema={schema} onChange={onChange} readOnly={readOnly} placeholder={t('Select value')} />;
@@ -448,7 +504,9 @@ function EditorPanel({ selected, editValue, setEditValue, saving, saveError, sav
           </div>
         )}
         {selected.type === 'string' && (
-          <StringEditor value={editValue} onChange={setEditValue} readOnly={locked} schema={selected.jsonSchema} secret={selected.secret} t={t} />
+          selected.key === 'ORDER_CUTLERY_DISH_ID'
+            ? <CutleryDishEditor value={editValue} onChange={setEditValue} readOnly={locked} t={t} />
+            : <StringEditor value={editValue} onChange={setEditValue} readOnly={locked} schema={selected.jsonSchema} secret={selected.secret} t={t} />
         )}
         {selected.type === 'number' && (
           <NumberEditor value={editValue} onChange={setEditValue} readOnly={locked} schema={selected.jsonSchema} t={t} />

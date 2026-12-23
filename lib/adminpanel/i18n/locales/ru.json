@@ -727,6 +727,8 @@
 	"Schedule": "Расписание",
 	"Search by name, description": "Поиск по названию, описанию",
 	"Search dishes…": "Поиск блюд…",
+	"Choose a dish for cutlery before enabling this setting.": "Выберите блюдо для приборов перед включением настройки.",
+	"Choose an available dish for cutlery.": "Выберите доступное блюдо для приборов.",
 	"Selected items": "Выбранные позиции",
 	"Select groups": "Выберите группы",
 	"Show in storefront / API": "Показывать в витрине / API",

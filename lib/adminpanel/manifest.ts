@@ -250,6 +250,7 @@ export const adminPanelModules: AdminPanelModule[] = [
     },
     routes: [
       { method: "get", route: "/core/settings-manager/list", controller: "src/controller/get-settings" },
+      { method: "get", route: "/core/settings-manager/cutlery-dishes", controller: "src/controller/get-cutlery-dishes" },
       { method: "post", route: "/core/settings-manager/update/:key", controller: "src/controller/update-setting" },
       { method: "get", route: "/core/settings-manager/export", controller: "src/controller/export-settings" },
       { method: "post", route: "/core/settings-manager/import", controller: "src/controller/import-settings" },

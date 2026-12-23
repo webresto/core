@@ -5,6 +5,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 Object.defineProperty(exports, "__esModule", { value: true });
 const uuid_1 = require("uuid");
 const decimal_js_1 = __importDefault(require("decimal.js"));
+const Cutlery_1 = require("../lib/order/Cutlery");
 const phoneValidByMask_1 = require("../lib/phoneValidByMask");
 const OrderHelper_1 = require("../lib/order/OrderHelper");
 const AuthService_1 = __importDefault(require("../lib/AuthService"));
@@ -469,6 +470,8 @@ let Model = {
                 dish: dishObj.id,
             });
             for (let sameOrderDish of sameOrderDishArray) {
+                if (sameOrderDish.addedBy === Cutlery_1.CUTLERY_SOURCE)
+                    continue;
                 if (sameOrderDish && sameOrderDish.modifiers && sameOrderDish.modifiers.length === 0) {
                     orderDishId = Number(sameOrderDish.id);
                     amount = amount + sameOrderDish.amount;
@@ -476,6 +479,9 @@ let Model = {
                     break;
                 }
             }
+        }
+        if (replace && orderDishId && (await OrderDish.findOne({ id: orderDishId, order: order.id }))?.addedBy === Cutlery_1.CUTLERY_SOURCE) {
+            throw new Error("Change cutlery quantity through personsCount");
         }
         const results = await Order.emitAndLog({ id: order.id }, "core:add-product-before-write", order, dishObj, 15 * 1000);
         const resultsCount = results.length;
@@ -528,7 +534,7 @@ let Model = {
         if (stack) {
             amount = 1;
             orderDish = await OrderDish.findOne({
-                where: { order: order.id, dish: dish.dish },
+                where: { order: order.id, dish: dish.dish, addedBy: { "!=": Cutlery_1.CUTLERY_SOURCE } },
                 sort: "createdAt ASC",
             }).populate("dish");
         }
@@ -545,6 +551,8 @@ let Model = {
                 code: 1,
             };
         }
+        if (orderDish.addedBy === Cutlery_1.CUTLERY_SOURCE)
+            throw new Error("Change cutlery quantity through personsCount");
         // Ensure CART state (and cancel any pending payment) BEFORE writing dishes.
         await Order.next(order.id, "CART");
         orderDish.amount -= amount;
@@ -575,6 +583,8 @@ let Model = {
         const orderDishes = await OrderDish.find({ order: order.id }).populate("dish");
         const get = orderDishes.find((item) => item.id === dish.id);
         if (get) {
+            if (get.addedBy === Cutlery_1.CUTLERY_SOURCE)
+                throw new Error("Change cutlery quantity through personsCount");
             // Ensure CART state (and cancel any pending payment) BEFORE writing dishes.
             await Order.next(order.id, "CART");
             get.amount = amount;
@@ -1357,13 +1367,17 @@ let Model = {
                 throw `Order with orderId ${order.id} - not can calculated from current state: (${order.state})`;
             // A basket keeps no time that has already passed: the storefront asks for a new one
             await dropPastDate(order);
-            const orderDishes = await OrderDish.find({ order: order.id }).populate("dish");
+            let orderDishes = await OrderDish.find({ order: order.id }).populate("dish");
             if (!orderDishes)
                 return order;
+            if (order.state === "CART" && !order.paid && !isPromoting) {
+                orderDishes = await (0, Cutlery_1.syncCutlery)(order.id, orderDishes);
+            }
             Order.emitAndLogDetached({ id: order.id }, "core:order-before-count", order);
             order.isPromoting = isPromoting;
             // const orderDishesClone = {}
             let basketTotal = new decimal_js_1.default(0);
+            let cutleryTotal = new decimal_js_1.default(0);
             let dishesCount = 0;
             // let uniqueDishes = orderDishes.length;
             let uniqueDishes = 0;
@@ -1373,6 +1387,7 @@ let Model = {
             let concepts = [];
             for await (let orderDish of orderDishes) {
                 try {
+                    const isCutlery = orderDish.addedBy === Cutlery_1.CUTLERY_SOURCE;
                     if (orderDish.dish && typeof orderDish.dish !== "string") {
                         if (orderDish.addedBy === "user" && orderDish.dish.concept) {
                             concepts.push(orderDish.dish.concept);
@@ -1395,6 +1410,10 @@ let Model = {
                             continue;
                         }
                         if (dish.balance === -1 ? false : Math.abs(dish.balance) < orderDish.amount) {
+                            if (isCutlery) {
+                                await OrderDish.destroy({ id: orderDish.id });
+                                continue;
+                            }
                             orderDish.amount = Math.abs(dish.balance);
                             //It is necessary to delete if the amount is 0
                             if (orderDish.amount >= 0) {
@@ -1414,7 +1433,6 @@ let Model = {
                             await OrderDish.update({ id: orderDish.id }, { itemTotal: 0, itemPrice: 0, totalWeight: 0 }).fetch();
                             continue;
                         }
-                        orderDish.itemTotal = 0;
                         orderDish.weight = 0;
                         orderDish.totalWeight = 0;
                         /**
@@ -1511,11 +1529,14 @@ let Model = {
                             }
                         }
                         orderDish.totalWeight = new decimal_js_1.default(itemWeight).times(orderDish.amount).toNumber();
-                        // itemCost => orderDish.itemTotal
-                        orderDish.itemTotal = new decimal_js_1.default(itemCost).times(orderDish.amount).toNumber();
-                        orderDish.itemPrice = itemCost;
+                        if (!isCutlery) {
+                            orderDish.itemTotal = new decimal_js_1.default(itemCost).times(orderDish.amount).toNumber();
+                            orderDish.itemPrice = itemCost;
+                        }
                         orderDish.dish = orderDish.dish.id;
-                        await OrderDish.update({ id: orderDish.id }, orderDish).fetch();
+                        await OrderDish.update({ id: orderDish.id }, isCutlery
+                            ? { weight: orderDish.weight, totalWeight: orderDish.totalWeight }
+                            : orderDish).fetch();
                         orderDish.dish = dish;
                         orderDishesForPopulate.push({ ...orderDish });
                     }
@@ -1526,8 +1547,13 @@ let Model = {
                     if (orderDish.addedBy === "user") {
                         basketTotal = basketTotal.plus(orderDish.itemTotal);
                     }
-                    dishesCount += orderDish.amount;
-                    uniqueDishes++;
+                    if (isCutlery) {
+                        cutleryTotal = cutleryTotal.plus(orderDish.itemTotal);
+                    }
+                    else {
+                        dishesCount += orderDish.amount;
+                        uniqueDishes++;
+                    }
                     totalWeight = totalWeight.plus(orderDish.totalWeight);
                 }
                 catch (e) {
@@ -1748,8 +1774,9 @@ let Model = {
             // costs its itemTotal, a notForSale gift was zeroed above and adds nothing.
             const promotionOrderDishes = await OrderDish.find({ order: order.id, addedBy: "promotion" });
             const promotionTotal = promotionOrderDishes.reduce((sum, orderDish) => sum.plus(orderDish.itemTotal ?? 0), new decimal_js_1.default(0));
-            order.total = new decimal_js_1.default(basketTotal).plus(promotionTotal).plus(order.deliveryCost).minus(order.discountTotal).toNumber();
+            order.total = basketTotal.plus(promotionTotal).plus(cutleryTotal).plus(order.deliveryCost).minus(order.discountTotal).toNumber();
             delete (order.dishes);
+            delete order.personsCount;
             order = (await Order.update({ id: order.id }, order).fetch())[0];
             await Order.log({ id: order.id }, "debug", "core", "countCart: completed", {
                 basketTotal: order.basketTotal,

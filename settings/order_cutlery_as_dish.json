@@ -1,0 +1,7 @@
+{
+  "key": "ORDER_CUTLERY_AS_DISH",
+  "type": "boolean",
+  "name": "Добавлять приборы как блюдо",
+  "description": "Передавать приборы отдельной позицией заказа. Сначала выберите блюдо для приборов.",
+  "defaultValue": false
+}

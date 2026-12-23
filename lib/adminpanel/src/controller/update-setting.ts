@@ -1,4 +1,5 @@
 import { describeSettingValueProblem, getSettingSchema } from './settings-schema';
+import { getCutleryDish } from '../../../order/Cutlery';
 
 export default async function UpdateSettingController(req: any, res: any) {
   const t = (key: string) => req?.i18n?.__ ? req.i18n.__(key) : key;
@@ -32,6 +33,15 @@ export default async function UpdateSettingController(req: any, res: any) {
     const problem = describeSettingValueProblem(setting, value, t);
     if (problem) {
       return res.status(400).json({ error: problem });
+    }
+
+    if (key === "ORDER_CUTLERY_AS_DISH" && value === true
+      && !await getCutleryDish(await Settings.get("ORDER_CUTLERY_DISH_ID"))) {
+      return res.status(400).json({ error: t("Choose a dish for cutlery before enabling this setting.") });
+    }
+    if (key === "ORDER_CUTLERY_DISH_ID") {
+      const valid = value ? await getCutleryDish(value) : !await Settings.get("ORDER_CUTLERY_AS_DISH");
+      if (!valid) return res.status(400).json({ error: t("Choose an available dish for cutlery.") });
     }
 
     const updated = await Settings.set(key as any, { value, ...(jsonSchema ? { jsonSchema } : {}) } as any);

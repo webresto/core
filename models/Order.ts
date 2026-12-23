@@ -8,6 +8,7 @@ import { v4 as uuid } from "uuid";
 import { OptionalAll } from "../interfaces/toolsTS";
 import { SpendBonus } from "../interfaces/SpendBonus";
 import Decimal from "decimal.js";
+import { CUTLERY_SOURCE, syncCutlery } from "../lib/order/Cutlery";
 import { Delivery } from "../adapters/delivery/DeliveryAdapter";
 import AbstractPromotionAdapter from "../adapters/promotion/AbstractPromotionAdapter";
 import { phoneValidByMask } from "../lib/phoneValidByMask";
@@ -609,6 +610,7 @@ let Model = {
       });
 
       for (let sameOrderDish of sameOrderDishArray) {
+        if (sameOrderDish.addedBy === CUTLERY_SOURCE) continue;
         if (sameOrderDish && sameOrderDish.modifiers && sameOrderDish.modifiers.length === 0) {
           orderDishId = Number(sameOrderDish.id);
           amount = amount + sameOrderDish.amount;
@@ -617,6 +619,10 @@ let Model = {
         }
       }
 
+    }
+
+    if (replace && orderDishId && (await OrderDish.findOne({ id: orderDishId, order: order.id }))?.addedBy === CUTLERY_SOURCE) {
+      throw new Error("Change cutlery quantity through personsCount");
     }
 
     const results = await Order.emitAndLog({id: order.id}, "core:add-product-before-write", order, dishObj, 15 * 1000);
@@ -681,7 +687,7 @@ let Model = {
     if (stack) {
       amount = 1;
       orderDish = await OrderDish.findOne({
-        where: { order: order.id, dish: dish.dish },
+        where: { order: order.id, dish: dish.dish, addedBy: { "!=": CUTLERY_SOURCE } },
         sort: "createdAt ASC",
       }).populate("dish");
     } else {
@@ -698,6 +704,7 @@ let Model = {
         code: 1,
       };
     }
+    if (orderDish.addedBy === CUTLERY_SOURCE) throw new Error("Change cutlery quantity through personsCount");
 
     // Ensure CART state (and cancel any pending payment) BEFORE writing dishes.
     await Order.next(order.id, "CART");
@@ -734,6 +741,7 @@ let Model = {
     const get = orderDishes.find((item) => item.id === dish.id);
 
     if (get) {
+      if (get.addedBy === CUTLERY_SOURCE) throw new Error("Change cutlery quantity through personsCount");
       // Ensure CART state (and cancel any pending payment) BEFORE writing dishes.
       await Order.next(order.id, "CART");
 
@@ -1615,13 +1623,17 @@ let Model = {
       // A basket keeps no time that has already passed: the storefront asks for a new one
       await dropPastDate(order);
 
-      const orderDishes = await OrderDish.find({ order: order.id }).populate("dish");
+      let orderDishes = await OrderDish.find({ order: order.id }).populate("dish");
       if (!orderDishes) return order;
+      if (order.state === "CART" && !order.paid && !isPromoting) {
+        orderDishes = await syncCutlery(order.id, orderDishes);
+      }
 
       Order.emitAndLogDetached({id: order.id}, "core:order-before-count", order);
       order.isPromoting = isPromoting;
       // const orderDishesClone = {}
       let basketTotal = new Decimal(0);
+      let cutleryTotal = new Decimal(0);
       let dishesCount = 0;
       // let uniqueDishes = orderDishes.length;
       let uniqueDishes = 0
@@ -1633,6 +1645,7 @@ let Model = {
       for await (let orderDish of orderDishes) {
 
         try {
+          const isCutlery = orderDish.addedBy === CUTLERY_SOURCE;
           if (orderDish.dish && typeof orderDish.dish !== "string") {
 
             if (orderDish.addedBy === "user" && orderDish.dish.concept) {
@@ -1661,6 +1674,10 @@ let Model = {
             }
 
             if (dish.balance === -1 ? false : Math.abs(dish.balance) < orderDish.amount) {
+              if (isCutlery) {
+                await OrderDish.destroy({ id: orderDish.id });
+                continue;
+              }
               orderDish.amount = Math.abs(dish.balance);
               //It is necessary to delete if the amount is 0
               if (orderDish.amount >= 0) {
@@ -1682,7 +1699,6 @@ let Model = {
               continue;
             }
 
-            orderDish.itemTotal = 0;
             orderDish.weight = 0;
             orderDish.totalWeight = 0;
 
@@ -1793,12 +1809,15 @@ let Model = {
             }
 
             orderDish.totalWeight = new Decimal(itemWeight).times(orderDish.amount).toNumber();
-            // itemCost => orderDish.itemTotal
-            orderDish.itemTotal = new Decimal(itemCost).times(orderDish.amount).toNumber();
-            orderDish.itemPrice = itemCost;
+            if (!isCutlery) {
+              orderDish.itemTotal = new Decimal(itemCost).times(orderDish.amount).toNumber();
+              orderDish.itemPrice = itemCost;
+            }
             orderDish.dish = orderDish.dish.id;
 
-            await OrderDish.update({ id: orderDish.id }, orderDish).fetch();
+            await OrderDish.update({ id: orderDish.id }, isCutlery
+              ? { weight: orderDish.weight, totalWeight: orderDish.totalWeight }
+              : orderDish).fetch();
             orderDish.dish = dish;
             orderDishesForPopulate.push({ ...orderDish })
           } else {
@@ -1810,8 +1829,12 @@ let Model = {
             basketTotal = basketTotal.plus(orderDish.itemTotal);
           }
 
-          dishesCount += orderDish.amount;
-          uniqueDishes++;
+          if (isCutlery) {
+            cutleryTotal = cutleryTotal.plus(orderDish.itemTotal);
+          } else {
+            dishesCount += orderDish.amount;
+            uniqueDishes++;
+          }
           totalWeight = totalWeight.plus(orderDish.totalWeight);
         } catch (e) {
           sails.log.error("Order > count > iterate orderDish error", e);
@@ -2050,8 +2073,9 @@ let Model = {
       const promotionOrderDishes = await OrderDish.find({ order: order.id, addedBy: "promotion" });
       const promotionTotal = promotionOrderDishes.reduce((sum, orderDish) => sum.plus(orderDish.itemTotal ?? 0), new Decimal(0));
 
-      order.total = new Decimal(basketTotal).plus(promotionTotal).plus(order.deliveryCost).minus(order.discountTotal).toNumber();
+      order.total = basketTotal.plus(promotionTotal).plus(cutleryTotal).plus(order.deliveryCost).minus(order.discountTotal).toNumber();
       delete (order.dishes)
+      delete order.personsCount;
       order = (await Order.update({ id: order.id }, order).fetch())[0];
 
       await Order.log({id: order.id}, "debug", "core", "countCart: completed", {

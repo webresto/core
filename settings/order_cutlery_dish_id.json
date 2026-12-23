@@ -1,0 +1,7 @@
+{
+  "key": "ORDER_CUTLERY_DISH_ID",
+  "type": "string",
+  "name": "Блюдо для приборов",
+  "description": "Позиция каталога для одного комплекта приборов.",
+  "defaultValue": ""
+}

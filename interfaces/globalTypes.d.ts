@@ -88,6 +88,9 @@ declare global {
         [key: `SLUG_MENU_TOP_LEVEL_CONCEPT_${string}`]: string;
         SLUG_MENU_TOP_LEVEL: string;
         ORDER_INIT_PRODUCT_ID: string;
+        ORDER_CUTLERY_AS_DISH: boolean;
+        ORDER_CUTLERY_DISH_ID: string;
+        ORDER_CUTLERY_FREE_COUNT: number;
         ONLY_CONCEPTS_DISHES: boolean;
         SEPARATE_CONCEPTS_ORDERS: boolean;
         BONUS_SPENDING_STRATEGY: string;
