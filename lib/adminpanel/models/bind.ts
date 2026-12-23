@@ -620,6 +620,7 @@ export const models = {
     icon: 'location_city',
     fields: {
       slug: { inlineEditable: false },
+      boundingBox: hiddenField,
     },
     list: {
       fields: onlyFields("City", {
