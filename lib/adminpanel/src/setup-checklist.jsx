@@ -240,59 +240,45 @@ function CheckupRow({ item, t, onDismiss, onRestore, busy, isNarrow, isFirst }) 
     item.severity === 'required' ? 'Required' : item.severity === 'recommended' ? 'Recommended' : 'Optional'
   );
 
-  const actions = (
-    <div
-      style={{
-        display: 'flex',
-        flexShrink: 0,
-        alignItems: 'center',
-        gap: 6,
-        paddingLeft: isNarrow ? 48 : 0,
-      }}
+  const primaryAction = item.target && !isSkipped ? (
+    <GoToSetupLink target={item.target} label={item.target.label || t('Go to setup')} />
+  ) : isSkipped ? (
+    <Button
+      size="sm"
+      variant="ghost"
+      style={{ height: 32, gap: 6, fontSize: 12 }}
+      disabled={busy}
+      onClick={() => onRestore(item.key)}
     >
-      {item.target && !isSkipped && (
-        <GoToSetupLink target={item.target} label={item.target.label || t('Go to setup')} />
-      )}
+      <IconRestore size={14} style={{ width: 14, height: 14 }} />
+      {t('Restore')}
+    </Button>
+  ) : null;
 
-      {isSkipped && (
+  const menuButton = item.dismissible && !isSkipped && DropdownMenu ? (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
         <Button
-          size="sm"
+          size="icon"
           variant="ghost"
-          style={{ height: 32, gap: 6, fontSize: 12 }}
+          style={{ width: 32, height: 32, flexShrink: 0 }}
           disabled={busy}
-          onClick={() => onRestore(item.key)}
+          aria-label={t('Hide')}
         >
-          <IconRestore size={14} style={{ width: 14, height: 14 }} />
-          {t('Restore')}
+          <IconKebab size={16} style={{ width: 16, height: 16 }} />
         </Button>
-      )}
-
-      {item.dismissible && !isSkipped && DropdownMenu && (
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button
-              size="icon"
-              variant="ghost"
-              style={{ width: 32, height: 32 }}
-              disabled={busy}
-              aria-label={t('Hide')}
-            >
-              <IconKebab size={16} style={{ width: 16, height: 16 }} />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            <DropdownMenuItem onClick={() => onDismiss(item.key)}>
-              <IconHide size={15} style={{ width: 15, height: 15, marginRight: 8 }} />
-              {t('Hide')}
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => onDismiss(item.key, 7)}>
-              {t('Snooze for 7 days')}
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      )}
-    </div>
-  );
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <DropdownMenuItem onClick={() => onDismiss(item.key)}>
+          <IconHide size={15} style={{ width: 15, height: 15, marginRight: 8 }} />
+          {t('Hide')}
+        </DropdownMenuItem>
+        <DropdownMenuItem onClick={() => onDismiss(item.key, 7)}>
+          {t('Snooze for 7 days')}
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  ) : null;
 
   return (
     <div
@@ -380,9 +366,24 @@ function CheckupRow({ item, t, onDismiss, onRestore, busy, isNarrow, isFirst }) 
             </p>
           )}
         </div>
+
+        {isNarrow && menuButton}
       </div>
 
-      {actions}
+      {isNarrow ? (
+        primaryAction && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, paddingLeft: 48 }}>
+            {primaryAction}
+          </div>
+        )
+      ) : (
+        (primaryAction || menuButton) && (
+          <div style={{ display: 'flex', flexShrink: 0, alignItems: 'center', gap: 6 }}>
+            {primaryAction}
+            {menuButton}
+          </div>
+        )
+      )}
     </div>
   );
 }
