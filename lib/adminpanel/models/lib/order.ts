@@ -20,6 +20,8 @@ const SERVICE_TYPE_OPTIONS: Record<string, string> = {
   "dine-in": "Dine-in",
 };
 
+export { ORDER_STATE_OPTIONS, SERVICE_TYPE_OPTIONS };
+
 /**
  * Controlled by `ADMIN_ORDER_DIRECT_EDIT` setting (false by default).
  * When false, `state`, `paid`, and `cookingPoints` stay read-only in the form
@@ -52,6 +54,14 @@ const cookingPointsField: Record<string, any> = {
   },
 };
 
+const serviceTypeField: Record<string, any> = {
+  title: "Service type",
+  type: "select",
+  isIn: SERVICE_TYPE_OPTIONS,
+  disabled: true,
+  tooltip: "How the customer receives the order: delivery, pickup, or dine-in. Enable ADMIN_ORDER_DIRECT_EDIT to edit.",
+};
+
 /** Fields that are always read-only in the order edit form and stripped from POST payloads. */
 const ALWAYS_READ_ONLY_FIELDS = [
   "id",
@@ -60,7 +70,6 @@ const ALWAYS_READ_ONLY_FIELDS = [
   "completedAt",
   "orderDate",
   "orderedOnPlatform",
-  "serviceType",
   "pickupPoint",
   "maxWaitMinutes",
   "dishes",
@@ -112,7 +121,7 @@ const ALWAYS_READ_ONLY_FIELDS = [
   "updatedAt",
 ] as const;
 
-const DIRECT_EDIT_FIELDS = ["state", "paid", "cookingPoints"] as const;
+const DIRECT_EDIT_FIELDS = ["state", "paid", "serviceType", "cookingPoints"] as const;
 
 export function setOrderDirectEditMode(enabled: boolean): void {
   directEditEnabled = Boolean(enabled);
@@ -149,13 +158,7 @@ export class OrderConfig {
       type: "boolean",
       tooltip: "Mark the order as having an issue that needs operator attention.",
     },
-    serviceType: {
-      title: "Service type",
-      type: "select",
-      isIn: SERVICE_TYPE_OPTIONS,
-      disabled: true,
-      tooltip: "How the customer receives the order: delivery, pickup, or dine-in.",
-    },
+    serviceType: serviceTypeField,
     cookingPoints: cookingPointsField,
     logs: {
       title: "Order logs",

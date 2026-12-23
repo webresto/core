@@ -1,6 +1,6 @@
 import { GroupConfig } from "./lib/group";
 import { ProductConfig } from "./lib/product";
-import { OrderConfig } from "./lib/order";
+import { OrderConfig, ORDER_STATE_OPTIONS, SERVICE_TYPE_OPTIONS } from "./lib/order";
 import { NotificationConfig } from "./lib/notification";
 import { summarizeWorktime } from "../controls/worktimeViewerHelper";
 import { summarizeModifiers } from "../controls/modifiersEditorHelper";
@@ -350,7 +350,8 @@ export const models = {
     filters: onlyFilterFields("Order", ["shortId", "state", "serviceType", "paid", "total", "problem", "rmsOrderNumber", "createdAt"]),
     fields: {
       shortId: { inlineEditable: false },
-      state: { inlineEditable: false },
+      state: { inlineEditable: false, type: "select", isIn: ORDER_STATE_OPTIONS },
+      serviceType: { inlineEditable: false, type: "select", isIn: SERVICE_TYPE_OPTIONS },
       total: { inlineEditable: false },
       paid: { inlineEditable: false },
       problem: { title: "Problem" },
@@ -360,13 +361,13 @@ export const models = {
       fields: onlyFields("Order", {
         shortId: { title: "Order number" },
         createdAt: listDate("Created"),
-        state: { title: "Status" },
+        state: { title: "Status", type: "select", isIn: ORDER_STATE_OPTIONS },
         total: { title: "Total" },
         customer: {
           title: "Customer",
           displayModifier: (customer: any) => [customer?.name, phoneText(customer?.phone)].filter(Boolean).join(", "),
         },
-        serviceType: { title: "Service type", displayModifier: (type: string) => SERVICE_TYPE_TITLES[type] ?? type },
+        serviceType: { title: "Service type", type: "select", isIn: SERVICE_TYPE_OPTIONS, displayModifier: (type: string) => SERVICE_TYPE_TITLES[type] ?? type },
         cookingPoints: { title: "Kitchen", displayModifier: kitchenTitles },
         paid: { title: "Paid" },
         problem: hiddenFilter("Problem"),

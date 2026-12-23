@@ -1651,6 +1651,7 @@
 	"Whether the order is marked as paid. Read-only by default; enable ADMIN_ORDER_DIRECT_EDIT to change directly.": "Признак оплаты заказа. По умолчанию только чтение; включите ADMIN_ORDER_DIRECT_EDIT для ручного изменения.",
 	"Mark the order as having an issue that needs operator attention.": "Пометить заказ как проблемный, требующий внимания оператора.",
 	"How the customer receives the order: delivery, pickup, or dine-in.": "Способ получения заказа: доставка, самовывоз или в зале.",
+	"How the customer receives the order: delivery, pickup, or dine-in. Enable ADMIN_ORDER_DIRECT_EDIT to edit.": "Способ получения заказа: доставка, самовывоз или в зале. Включите ADMIN_ORDER_DIRECT_EDIT для редактирования.",
 	"Assigned kitchens for this order; the first one is primary. Enable ADMIN_ORDER_DIRECT_EDIT to edit.": "Назначенные кухни заказа, первая — основная. Включите ADMIN_ORDER_DIRECT_EDIT для редактирования.",
 	"Point chosen by the customer for pickup or dine-in.": "Точка, выбранная клиентом для самовывоза или заказа в зале.",
 	"Customer or operator comment for this order.": "Комментарий клиента или оператора к заказу.",
