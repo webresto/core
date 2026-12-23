@@ -61,6 +61,7 @@ const tagsListField = {
 // Adminizer v5 accepts object field configs only. Keep technical fields out of
 // CRUD screens.
 const hiddenField = { visible: false };
+const hiddenFilter = (title: string) => ({ visible: false, title });
 
 /**
  * Only the `shown` fields of a model, in this order. Adminizer shows every attribute of a model it
@@ -68,15 +69,32 @@ const hiddenField = { visible: false };
  */
 function onlyFields(model: string, shown: Record<string, object>) {
   const all = [...Object.keys(require(`../../../models/${model}`).attributes), "createdAt", "updatedAt"];
-  return { ...shown, ...Object.fromEntries(all.filter((key) => !(key in shown)).map((key) => [key, hiddenField])) };
+  return { ...shown, ...Object.fromEntries(all.filter((key) => !(key in shown)).map((key) => [key, { visible: false }])) };
+}
+
+/**
+ * Enables Adminizer list filters for a model, allowing only the specified simple fields.
+ * Adminizer's filter-fields endpoint reads `excludeFromFilters` (ignoring `includeFields` and
+ * `visible: false`), so every other attribute of the model is excluded explicitly.
+ */
+function onlyFilterFields(model: string, allowed: string[]) {
+  const all = [...Object.keys(require(`../../../models/${model}`).attributes), "createdAt", "updatedAt"];
+  const keep = new Set(allowed);
+  return {
+    enabled: true,
+    excludeFromFilters: all.filter((key) => !keep.has(key)),
+  };
 }
 
 /** A date of a list as the restaurant reads it, "07.12.2026 21:15": the process runs in its timezone. */
-const listDate = (title: string) => ({
+const listDate = (title: string, filterableDatetime = true) => ({
   title,
+  ...(filterableDatetime ? { type: "datetime" } : {}),
   displayModifier(value: unknown) {
-    if (value === null || value === undefined) return "";
-    const date = new Date(value as number);
+    if (value === null || value === undefined || value === "" || value === "0") return "";
+    const raw = typeof value === "number" || /^\d+$/.test(String(value)) ? Number(value) : String(value);
+    const date = new Date(raw);
+    if (Number.isNaN(date.getTime())) return String(value);
     const two = (n: number) => String(n).padStart(2, "0");
     return `${two(date.getDate())}.${two(date.getMonth() + 1)}.${date.getFullYear()} ${two(date.getHours())}:${two(date.getMinutes())}`;
   },
@@ -148,7 +166,10 @@ export const models = {
     title: "Customers",
     model: "user",
     icon: "person",
+    filters: onlyFilterFields("User", ["firstName", "lastName", "email", "orderCount", "verified", "isDeleted", "createdAt"]),
     fields: {
+      verified: { title: "Phone verified" },
+      isDeleted: { title: "Deleted" },
       history: hiddenField,
       locations: hiddenField,
       devices: hiddenField,
@@ -164,6 +185,8 @@ export const models = {
         email: { title: "Email" },
         orderCount: { title: "Order count" },
         createdAt: listDate("Created"),
+        verified: hiddenFilter("Phone verified"),
+        isDeleted: hiddenFilter("Deleted"),
       }),
     },
     edit: {
@@ -227,6 +250,12 @@ export const models = {
     primary: true,
     title: 'Products',
     icon: 'restaurant_menu',
+    filters: onlyFilterFields("Dish", ["name", "price", "weight", "enable", "visible", "isDeleted", "rmsId", "code"]),
+    fields: {
+      visible: { title: "Visible" },
+      isDeleted: { title: "Deleted" },
+      code: { title: "Code" },
+    },
     list: {
       fields: onlyFields("Dish", {
         name: { title: "Product name" },
@@ -237,6 +266,9 @@ export const models = {
         variants: variantsListField,
         tags: tagsListField,
         rmsId: { title: "ERP code" },
+        visible: hiddenFilter("Visible"),
+        isDeleted: hiddenFilter("Deleted"),
+        code: hiddenFilter("Code"),
       }),
     },
     edit: {
@@ -277,7 +309,19 @@ export const models = {
     model: 'group',
     title: 'Groups',
     icon: 'group',
-    list: GroupConfig.list(),
+    filters: onlyFilterFields("Group", ["name", "enable", "visible", "isDeleted", "rmsId"]),
+    list: {
+      fields: onlyFields("Group", {
+        name: { title: "Group name" },
+        parentGroup: { title: "Parent group" },
+        sortOrder: { title: "Sorting order" },
+        enable: { title: "Enabled" },
+        visible: { title: "Visible" },
+        isDeleted: { title: "Deleted" },
+        worktime: worktimeListField,
+        rmsId: { title: "ERP code" },
+      }),
+    },
     edit: GroupConfig.edit(),
     add: GroupConfig.add(),
   },
@@ -285,6 +329,11 @@ export const models = {
     model: 'order',
     title: 'Orders',
     icon: 'shopping_cart',
+    filters: onlyFilterFields("Order", ["shortId", "state", "serviceType", "paid", "total", "problem", "rmsOrderNumber", "createdAt"]),
+    fields: {
+      problem: { title: "Problem" },
+      rmsOrderNumber: { title: "ERP order number" },
+    },
     list: {
       fields: onlyFields("Order", {
         shortId: { title: "Order number" },
@@ -298,6 +347,8 @@ export const models = {
         serviceType: { title: "Service type", displayModifier: (type: string) => SERVICE_TYPE_TITLES[type] ?? type },
         cookingPoints: { title: "Kitchen", displayModifier: kitchenTitles },
         paid: { title: "Paid" },
+        problem: hiddenFilter("Problem"),
+        rmsOrderNumber: hiddenFilter("ERP order number"),
       }),
     },
     edit: OrderConfig.edit(),
@@ -356,17 +407,65 @@ export const models = {
   bonusprogram: {
     model: 'bonusprogram',
     title: 'Bonus programs',
-    icon: 'card_giftcard'
+    icon: 'card_giftcard',
+    list: {
+      fields: onlyFields("BonusProgram", {
+        name: { title: "Program name" },
+        adapter: { title: "Adapter" },
+        enable: { title: "Enabled" },
+        automaticUserRegistration: { title: "Auto registration" },
+        exchangeRate: { title: "Exchange rate" },
+        coveragePercentage: { title: "Max coverage, %" },
+        sortOrder: { title: "Sorting order" },
+      }),
+    },
   },
   userbonusprogram: {
     model: 'userbonusprogram',
     title: 'User bonusprograms',
-    icon: 'loyalty'
+    icon: 'loyalty',
+    filters: onlyFilterFields("UserBonusProgram", ["balance", "isActive", "isDeleted", "externalCustomerId", "externalId"]),
+    fields: {
+      externalId: { title: "External ID" },
+    },
+    list: {
+      fields: onlyFields("UserBonusProgram", {
+        user: { title: "Customer" },
+        bonusProgram: { title: "Bonus program" },
+        balance: { title: "Balance" },
+        isActive: { title: "Active" },
+        isDeleted: { title: "Deleted" },
+        externalCustomerId: { title: "External customer ID" },
+        syncedToTime: listDate("Synced at", false),
+        externalId: hiddenFilter("External ID"),
+      }),
+    },
   },
   userbonustransaction: {
     model: 'userbonustransaction',
     title: 'Userbonus transactions',
-    icon: 'swap_horiz'
+    icon: 'swap_horiz',
+    filters: onlyFilterFields("UserBonusTransaction", ["amount", "isNegative", "canceled", "isStable", "comment", "group", "externalId", "createdAt"]),
+    fields: {
+      isStable: { title: "Confirmed" },
+      group: { title: "Group" },
+      externalId: { title: "External ID" },
+    },
+    list: {
+      fields: onlyFields("UserBonusTransaction", {
+        user: { title: "Customer" },
+        bonusProgram: { title: "Bonus program" },
+        amount: { title: "Bonus amount" },
+        isNegative: { title: "Write-off" },
+        comment: { title: "Comment" },
+        canceled: { title: "Canceled" },
+        time: listDate("Transaction time", false),
+        createdAt: listDate("Created"),
+        isStable: hiddenFilter("Confirmed"),
+        group: hiddenFilter("Group"),
+        externalId: hiddenFilter("External ID"),
+      }),
+    },
   },
   // These models are relation targets of Customer's technical fields. Adminizer
   // resolves associations before it applies `visible: false`, so register them
@@ -418,12 +517,21 @@ export const models = {
     model: 'address',
     title: 'Addresses',
     icon: 'location_on',
+    filters: onlyFilterFields("Address", ["name", "type", "externalId"]),
     fields: {
       // A house a geocoder found, kept so it is not paid for twice: the operator
       // tells it from ours here and deletes a wrong one like any row.
       cache: { title: 'Found by a geocoder' },
     },
     list: {
+      fields: onlyFields("Address", {
+        name: { title: "Address name" },
+        type: { title: "Address type" },
+        city: { title: "City" },
+        parent: { title: "Parent" },
+        cache: { title: "Found by a geocoder" },
+        externalId: { title: "External ID" },
+      }),
       // The catalog arrives by the thousand, so the list toolbar carries the
       // way to load one. Adminizer's global list actions are links, so the
       // button goes to a form — the `addresses` module route, which also asks
@@ -459,7 +567,18 @@ export const models = {
   paymentMethod: {
     model: 'paymentmethod',
     title: 'Payment method',
-    icon: 'payment'
+    icon: 'payment',
+    list: {
+      fields: onlyFields("PaymentMethod", {
+        title: { title: "Payment method name" },
+        type: { title: "Type" },
+        isCash: { title: "Cash" },
+        adapter: { title: "Adapter" },
+        enable: { title: "Enabled" },
+        sortOrder: { title: "Sorting order" },
+        externalId: { title: "External ID" },
+      }),
+    },
   },
   mediafile: {
     model: 'mediafile',
