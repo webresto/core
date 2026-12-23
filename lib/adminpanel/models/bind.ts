@@ -102,6 +102,15 @@ const listDate = (title: string, filterableDatetime = true) => ({
 
 const phoneText = (phone: any) => (phone?.number ? `+${phone.code}${phone.number}` : "");
 
+/** Human-readable customer label for populated `user` relations in lists. */
+const userText = (user: any) => {
+  if (!user) return "";
+  if (typeof user !== "object") return String(user);
+  const fullName = [user.firstName, user.lastName].filter(Boolean).join(" ").trim();
+  const phone = phoneText(user.phone);
+  return [fullName, phone].filter(Boolean).join(", ") || user.email || user.id || "";
+};
+
 const SERVICE_TYPE_TITLES: Record<string, string> = { delivery: "Доставка", pickup: "Самовывоз", "dine-in": "В зале" };
 
 /**
@@ -166,8 +175,10 @@ export const models = {
     title: "Customers",
     model: "user",
     icon: "person",
+    titleField: "firstName",
     filters: onlyFilterFields("User", ["firstName", "lastName", "email", "orderCount", "verified", "isDeleted", "createdAt"]),
     fields: {
+      orderCount: { inlineEditable: false },
       verified: { title: "Phone verified" },
       isDeleted: { title: "Deleted" },
       history: hiddenField,
@@ -252,6 +263,9 @@ export const models = {
     icon: 'restaurant_menu',
     filters: onlyFilterFields("Dish", ["name", "price", "weight", "enable", "visible", "isDeleted", "rmsId", "code"]),
     fields: {
+      price: { inlineEditable: false },
+      weight: { inlineEditable: false },
+      rmsId: { inlineEditable: false },
       visible: { title: "Visible" },
       isDeleted: { title: "Deleted" },
       code: { title: "Code" },
@@ -310,6 +324,10 @@ export const models = {
     title: 'Groups',
     icon: 'group',
     filters: onlyFilterFields("Group", ["name", "enable", "visible", "isDeleted", "rmsId"]),
+    fields: {
+      sortOrder: { inlineEditable: false },
+      rmsId: { inlineEditable: false },
+    },
     list: {
       fields: onlyFields("Group", {
         name: { title: "Group name" },
@@ -331,6 +349,10 @@ export const models = {
     icon: 'shopping_cart',
     filters: onlyFilterFields("Order", ["shortId", "state", "serviceType", "paid", "total", "problem", "rmsOrderNumber", "createdAt"]),
     fields: {
+      shortId: { inlineEditable: false },
+      state: { inlineEditable: false },
+      total: { inlineEditable: false },
+      paid: { inlineEditable: false },
       problem: { title: "Problem" },
       rmsOrderNumber: { title: "ERP order number" },
     },
@@ -408,6 +430,12 @@ export const models = {
     model: 'bonusprogram',
     title: 'Bonus programs',
     icon: 'card_giftcard',
+    fields: {
+      adapter: { inlineEditable: false },
+      exchangeRate: { inlineEditable: false },
+      coveragePercentage: { inlineEditable: false },
+      sortOrder: { inlineEditable: false },
+    },
     list: {
       fields: onlyFields("BonusProgram", {
         name: { title: "Program name" },
@@ -426,11 +454,13 @@ export const models = {
     icon: 'loyalty',
     filters: onlyFilterFields("UserBonusProgram", ["balance", "isActive", "isDeleted", "externalCustomerId", "externalId"]),
     fields: {
+      balance: { inlineEditable: false },
+      externalCustomerId: { inlineEditable: false },
       externalId: { title: "External ID" },
     },
     list: {
       fields: onlyFields("UserBonusProgram", {
-        user: { title: "Customer" },
+        user: { title: "Customer", displayModifier: userText },
         bonusProgram: { title: "Bonus program" },
         balance: { title: "Balance" },
         isActive: { title: "Active" },
@@ -447,13 +477,17 @@ export const models = {
     icon: 'swap_horiz',
     filters: onlyFilterFields("UserBonusTransaction", ["amount", "isNegative", "canceled", "isStable", "comment", "group", "externalId", "createdAt"]),
     fields: {
+      amount: { inlineEditable: false },
+      isNegative: { inlineEditable: false },
+      comment: { inlineEditable: false },
+      canceled: { inlineEditable: false },
       isStable: { title: "Confirmed" },
       group: { title: "Group" },
       externalId: { title: "External ID" },
     },
     list: {
       fields: onlyFields("UserBonusTransaction", {
-        user: { title: "Customer" },
+        user: { title: "Customer", displayModifier: userText },
         bonusProgram: { title: "Bonus program" },
         amount: { title: "Bonus amount" },
         isNegative: { title: "Write-off" },
@@ -491,6 +525,9 @@ export const models = {
     model: 'place',
     title: 'Places',
     icon: 'place',
+    fields: {
+      rmsId: { inlineEditable: false },
+    },
     list: {
       fields: onlyFields("Place", {
         title: { title: "Place name" },
@@ -519,6 +556,8 @@ export const models = {
     icon: 'location_on',
     filters: onlyFilterFields("Address", ["name", "type", "externalId"]),
     fields: {
+      type: { inlineEditable: false },
+      externalId: { inlineEditable: false },
       // A house a geocoder found, kept so it is not paid for twice: the operator
       // tells it from ours here and deletes a wrong one like any row.
       cache: { title: 'Found by a geocoder' },
@@ -529,7 +568,10 @@ export const models = {
         type: { title: "Address type" },
         city: { title: "City" },
         parent: { title: "Parent" },
-        cache: { title: "Found by a geocoder" },
+        cache: {
+          title: "Found by a geocoder",
+          displayModifier: (value: unknown) => (value ? "Да" : "Нет"),
+        },
         externalId: { title: "External ID" },
       }),
       // The catalog arrives by the thousand, so the list toolbar carries the
@@ -556,6 +598,9 @@ export const models = {
     model: 'city',
     title: 'Cities',
     icon: 'location_city',
+    fields: {
+      slug: { inlineEditable: false },
+    },
     list: {
       fields: onlyFields("City", {
         name: { title: "City name" },
@@ -568,6 +613,13 @@ export const models = {
     model: 'paymentmethod',
     title: 'Payment method',
     icon: 'payment',
+    fields: {
+      type: { inlineEditable: false },
+      isCash: { inlineEditable: false },
+      adapter: { inlineEditable: false },
+      sortOrder: { inlineEditable: false },
+      externalId: { inlineEditable: false },
+    },
     list: {
       fields: onlyFields("PaymentMethod", {
         title: { title: "Payment method name" },
