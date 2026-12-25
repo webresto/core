@@ -105,6 +105,7 @@ declare global {
     ORDER_CUTLERY_AS_DISH: boolean
     ORDER_CUTLERY_DISH_ID: string
     ORDER_CUTLERY_FREE_COUNT: number
+    ORDER_CUTLERY_BY_DEFAULT: boolean
     ONLY_CONCEPTS_DISHES: boolean
     SEPARATE_CONCEPTS_ORDERS: boolean
     BONUS_SPENDING_STRATEGY: string
