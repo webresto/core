@@ -317,9 +317,12 @@ export function computeGroupFilters(params: {
       if (node.code === "badges" || index.rootCodeOf(node.id) === "badges" || node.config?.role === "badge") {
         return false;
       }
+      const allowedIds = node.config?.groupIds;
       const allowedSlugs = node.config?.groupSlugs;
-      if (Array.isArray(allowedSlugs) && allowedSlugs.length > 0) {
-        if (!group?.slug || !allowedSlugs.includes(group.slug)) return false;
+      if ((Array.isArray(allowedIds) && allowedIds.length > 0) || (Array.isArray(allowedSlugs) && allowedSlugs.length > 0)) {
+        const idOk = Array.isArray(allowedIds) && !!group?.id && allowedIds.includes(group.id);
+        const slugOk = Array.isArray(allowedSlugs) && !!group?.slug && allowedSlugs.includes(group.slug);
+        if (!idOk && !slugOk) return false;
       }
       return true;
     })

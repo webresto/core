@@ -12,6 +12,7 @@ export interface CatalogMetaStyle {
 export interface CatalogMetaConfig {
     matchMode?: "or" | "and";
     sourceField?: string;
+    groupIds?: string[];
     groupSlugs?: string[];
     role?: "filter" | "badge" | "spec";
 }

@@ -43,6 +43,7 @@ export * from './lib/SetupChecklistRegistry'
 export * from './lib/SetupChecklistService'
 export * from './lib/AuthService'
 export * from './lib/catalog-meta/engine'
+export * from './lib/catalog-meta/demo-seed'
 export { AuthAdapter } from './adapters'
 export type {
   AuthFlowKind, PhoneProofMode, SecretOrigin, StepType, Offer, InitAuthAdapter, NormalizedProfile,
