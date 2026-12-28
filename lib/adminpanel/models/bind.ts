@@ -379,6 +379,7 @@ export const models = {
       code: { title: "Code" },
     },
     list: {
+      where: { parentId: null },
       fields: onlyFields("Dish", {
         name: { title: "Product name" },
         price: { title: "Price" },
