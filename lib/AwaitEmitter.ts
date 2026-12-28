@@ -35,6 +35,8 @@ import { DeliveryZoneRecord } from "../models/DeliveryZone";
 import { PaymentMethodRecord } from "../models/PaymentMethod";
 import { BonusProgramRecord } from "../models/BonusProgram";
 import { SelectedMediaFileRecord } from "../models/SelectedMediaFile";
+import { CatalogMetaRecord } from "../models/CatalogMeta";
+import { DishMetaRecord } from "../models/DishMeta";
 
 /**
  * Naming conventions can greatly enhance the readability and understanding of code, especially for those who may not be familiar with it. Using a structured approach like "module:action-before/after-read/write" can make it intuitive. Let's break down the example "core:add-dish-before-write":
@@ -113,6 +115,8 @@ declare global {
     "core:product-get-dishes": [DishRecord[]]
     /** A photo was linked to a product or a group, or unlinked. */
     "core:selected-media-file-changed": [SelectedMediaFileRecord]
+    /** A catalog metadata node or dish-metadata link was created, changed or deleted. */
+    "core:catalog-meta-changed": [CatalogMetaRecord | DishMetaRecord]
     /** The stock or the stop of a product at a point changed: an operator, the RMS, an order took from it; a deleted row - no limit any more. */
     "core:dish-place-changed": [DishPlaceRecord]
     /** A promotion was created, changed or deleted, or its hours opened or closed it (`lib/hours-sweep`): the prices of the menu may change. */

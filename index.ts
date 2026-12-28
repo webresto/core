@@ -22,6 +22,8 @@ export * from './models/Place';
 export * from './models/Settings';
 export * from './models/City';
 export * from './models/Address';
+export * from './models/CatalogMeta';
+export * from './models/DishMeta';
 export * from './models/User';
 export * from './models/UserBonusProgram';
 export * from './models/UserBonusTransaction';
@@ -40,6 +42,7 @@ export * from './lib/notifications/NotificationService'
 export * from './lib/SetupChecklistRegistry'
 export * from './lib/SetupChecklistService'
 export * from './lib/AuthService'
+export * from './lib/catalog-meta/engine'
 export { AuthAdapter } from './adapters'
 export type {
   AuthFlowKind, PhoneProofMode, SecretOrigin, StepType, Offer, InitAuthAdapter, NormalizedProfile,
